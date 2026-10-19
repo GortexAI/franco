@@ -1,0 +1,73 @@
+{
+  "capabilities": [
+    {
+      "name": "franco.inspect_operations.v1",
+      "summary": "Inspect account holds, durable attempts, submission evidence and next recovery action.",
+      "when_to_use": "Explain blocked selected-account work or reconcile a retained uncertain action.",
+      "effect": "read",
+      "allowed_caller_classes": [
+        "peer",
+        "owner",
+        "executor"
+      ],
+      "implementation_status": "implemented",
+      "availability": "authorized",
+      "input_schema": "franco.inspect_operations.v1.input.schema.json",
+      "result_schema": "franco.inspect_operations.v1.result.schema.json",
+      "preconditions": [
+        "Current configured owner/account grant.",
+        "Reconciliation uses the configured executor and retained attempt only."
+      ],
+      "errors": [
+        "scope_denied",
+        "inaccessible_object",
+        "dependency_unavailable"
+      ],
+      "completion_means": "Current projection or evidence observation; acceptance is submission only.",
+      "does_not_imply": [
+        "Delivery, meeting, new action authority or suppression removal."
+      ],
+      "implementation_tasks": [
+        "F-013"
+      ],
+      "examples": {
+        "request": "local",
+        "result": "local"
+      }
+    },
+    {
+      "name": "franco.reconcile_dispatch.v1",
+      "summary": "Read provider evidence for the existing action; never resubmit it.",
+      "when_to_use": "Explain blocked selected-account work or reconcile a retained uncertain action.",
+      "effect": "local_write",
+      "allowed_caller_classes": [
+        "owner",
+        "executor"
+      ],
+      "implementation_status": "implemented",
+      "availability": "authorized",
+      "input_schema": "franco.reconcile_dispatch.v1.input.schema.json",
+      "result_schema": "franco.reconcile_dispatch.v1.result.schema.json",
+      "preconditions": [
+        "Current configured owner/account grant.",
+        "Reconciliation uses the configured executor and retained attempt only."
+      ],
+      "errors": [
+        "scope_denied",
+        "inaccessible_object",
+        "dependency_unavailable"
+      ],
+      "completion_means": "Current projection or evidence observation; acceptance is submission only.",
+      "does_not_imply": [
+        "Delivery, meeting, new action authority or suppression removal."
+      ],
+      "implementation_tasks": [
+        "F-013"
+      ],
+      "examples": {
+        "request": "local",
+        "result": "local"
+      }
+    }
+  ]
+}

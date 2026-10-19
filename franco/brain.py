@@ -2,9 +2,10 @@
 
 Runs on the operator's Claude subscription (Claude Code headless, the
 default) or, when ``brain.provider: codex`` is configured, their ChatGPT
-subscription through an isolated Codex runtime (see franco/codex.py). The
-provider is fixed per Brain; a failing provider never falls back to the
-other one.
+subscription through an isolated Codex runtime (see franco/codex.py), or,
+with ``brain.provider: publik``, on publik API paid per use (see
+franco/publik.py). The provider is fixed per Brain; a failing provider never
+falls back to another one.
 """
 
 import asyncio
@@ -39,7 +40,7 @@ _NON_RETRYABLE_PATTERNS = (
 )
 
 
-PROVIDER_LABELS = {"claude": "Claude", "codex": "Codex"}
+PROVIDER_LABELS = {"claude": "Claude", "codex": "Codex", "publik": "publik API"}
 
 # Settings key holding the brain's last health transition, for `franco
 # status` and the dashboard: {"provider", "status": "ok"|"paused", "reason",
@@ -56,6 +57,11 @@ PROVIDER_RECHECK_SECONDS = 1800
 # After Codex reports the plan's usage limit, stop calling it (and keep the
 # budget gate closed) for this long.
 USAGE_LIMIT_PAUSE_SECONDS = 3600
+# publik failures that repeat on every call until the operator acts: not
+# linked yet, an empty balance (402), or a revoked key.
+_PERSISTENT_PUBLIK_KINDS = {"unlinked", "balance", "auth"}
+# Settings key for the latest x-publik-balance seen, for the dashboard card.
+PUBLIK_BALANCE_KEY = "publik_balance_micros"
 
 
 def parse_brain_status(raw: str) -> dict:
@@ -101,6 +107,10 @@ class Brain:
                 model=self.model, reasoning_effort=self.config.reasoning_effort
             )
             self.quota = CodexQuotaClient(self.codex)
+        elif self.provider == "publik":
+            from franco.publik import DEFAULT_MODEL, PublikQuotaClient
+            self.model = self.model or DEFAULT_MODEL
+            self.quota = PublikQuotaClient()
         else:
             # Lazy import avoids a cycle (quota -> usage -> state).
             from franco.integrations.quota import QuotaClient
@@ -133,6 +143,8 @@ class Brain:
         PROVIDER_RECHECK_SECONDS, so a persistent problem doesn't start
         runtimes every heartbeat.
         """
+        if self.provider == "publik":
+            return await self._preflight_publik()
         if self.provider != "codex":
             return ""
         from franco.codex import CodexError
@@ -174,6 +186,34 @@ class Brain:
                 await self._mark_available()
         return ""
 
+    async def _preflight_publik(self) -> str:
+        """publik: is there a key to call with? (No call is made.) An empty
+        balance or a revoked key stays paused until the key changes or
+        PROVIDER_RECHECK_SECONDS pass, so a 402 isn't retried every call."""
+        from franco import publik
+
+        creds = publik.resolve()
+        if self.unavailable:
+            changed = (creds[1] if creds else None) != self._unavailable_fingerprint
+            recent = time.monotonic() - self._unavailable_at < PROVIDER_RECHECK_SECONDS
+            if not changed and recent:
+                return self.unavailable
+        if not creds:
+            await self._mark_unavailable(publik.PublikError("unlinked", publik.UNLINKED_MESSAGE))
+            return self.unavailable
+        if self.unavailable:
+            await self._mark_available()
+        elif not self._status_synced:
+            # A pause recorded before a restart must not outlive the problem.
+            self._status_synced = True
+            try:
+                stored = parse_brain_status(await self.state.get_setting(BRAIN_STATUS_KEY))
+            except Exception:
+                stored = {}
+            if stored.get("status") == "paused" and stored.get("provider") == "publik":
+                await self._record_status("ok", "")
+        return ""
+
     async def _start_usage_pause(self):
         self._usage_limited_until = time.monotonic() + USAGE_LIMIT_PAUSE_SECONDS
         until = time.time() + USAGE_LIMIT_PAUSE_SECONDS
@@ -197,10 +237,18 @@ class Brain:
         first = not self.unavailable or self.unavailable != str(error)
         self.unavailable = str(error)
         self._unavailable_at = time.monotonic()
-        self._unavailable_fingerprint = self.codex.fingerprint()
+        if self.codex is not None:
+            self._unavailable_fingerprint = self.codex.fingerprint()
+        else:
+            # publik: the key in use, compared in memory only (never stored).
+            from franco import publik
+            creds = publik.resolve()
+            self._unavailable_fingerprint = creds[1] if creds else None
         if first:
-            await self._record_status("paused", self.unavailable,
-                                      kind=getattr(error, "kind", ""))
+            extra = {"kind": getattr(error, "kind", "")}
+            if getattr(error, "top_up_url", ""):
+                extra["top_up_url"] = error.top_up_url  # a 402 shows exactly this one link
+            await self._record_status("paused", self.unavailable, **extra)
 
     async def _mark_available(self):
         logger.info(f"{self.provider_label} is available again; resuming.")
@@ -239,6 +287,11 @@ class Brain:
         """
         if self.provider == "codex":
             return await self._think_codex(
+                prompt, session_id=session_id, timeout=timeout,
+                max_retries=max_retries, agent=agent, task=task,
+            )
+        if self.provider == "publik":
+            return await self._think_publik(
                 prompt, session_id=session_id, timeout=timeout,
                 max_retries=max_retries, agent=agent, task=task,
             )
@@ -457,6 +510,89 @@ class Brain:
             provider="codex",
             **result.usage,
         )
+
+    async def _think_publik(
+        self,
+        prompt: str,
+        session_id: str | None,
+        timeout: float,
+        max_retries: int,
+        agent: str,
+        task: str,
+    ) -> str:
+        """One publik chat completion per attempt (see franco/publik.py)."""
+        from franco import publik
+
+        paused = self.paused_reason
+        if paused:
+            logger.debug(f"publik call skipped: {paused}")
+            return ""
+        logger.debug(f"Brain call via publik (label={session_id})")
+        last_error = ""
+        for attempt in range(max_retries + 1):
+            if attempt > 0:
+                delay = RETRY_BASE_DELAY * (2 ** (attempt - 1))
+                logger.info(
+                    f"Retrying publik call in {delay:.0f}s "
+                    f"(attempt {attempt + 1}/{max_retries + 1})..."
+                )
+                await asyncio.sleep(delay)
+            started = time.monotonic()
+            try:
+                result = await publik.complete(prompt, model=self.model, timeout=timeout)
+            except publik.PublikError as e:
+                last_error = str(e)
+                if e.retryable:
+                    logger.warning(f"publik call failed: {e}")
+                    continue
+                logger.error(f"publik call failed: {e}"
+                             + (f" Top up: {e.top_up_url}" if e.top_up_url else ""))
+                if e.kind in _PERSISTENT_PUBLIK_KINDS:
+                    await self._mark_unavailable(e)
+                return ""
+            except Exception as e:
+                # Log only the type: messages could carry request details.
+                logger.error(f"publik call failed unexpectedly ({type(e).__name__}).")
+                return ""
+
+            try:
+                await self.state.increment_usage(provider="publik")
+            except Exception as e:
+                logger.warning(f"Failed to record usage counter: {e}")
+            try:
+                await self._record_publik_usage(
+                    result, agent=agent, task=task, label=session_id or "",
+                    duration_ms=int((time.monotonic() - started) * 1000))
+            except Exception as e:
+                logger.warning(f"Failed to record usage event: {e}")
+            return result.text
+
+        logger.error(
+            f"publik call failed after {max_retries + 1} attempts. "
+            f"Last error: {last_error[:200]}"
+        )
+        return ""
+
+    async def _record_publik_usage(self, result, agent: str, task: str, label: str,
+                                   duration_ms: int):
+        """One usage row per publik call. publik is billed per use, so the
+        x-publik-charge-micros it reports is recorded as the real cost."""
+        if not agent and label.startswith("franco-"):
+            agent = label[len("franco-"):].split("-")[0]
+        await self.state.record_usage_event(
+            agent=agent,
+            task=task or label,
+            session_id=result.request_id,
+            model=result.model,
+            cost_usd=result.charge_micros / 1_000_000,
+            duration_ms=duration_ms,
+            num_turns=1,
+            source="publik_api",
+            provider="publik",
+            **result.usage,
+        )
+        if result.balance_micros is not None:
+            await self.state.set_setting(PUBLIK_BALANCE_KEY, str(result.balance_micros))
 
     @staticmethod
     def _parse_result_payload(raw: str) -> tuple[str, dict | None]:

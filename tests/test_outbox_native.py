@@ -33,7 +33,7 @@ async def state():
 
 
 class FakeProvider(MailProvider):
-    name = "fake"
+    name = "smtp"
 
     def __init__(self):
         self.sent = []
@@ -46,10 +46,15 @@ class FakeProvider(MailProvider):
     async def send_email(self, to_email, subject, body, thread_ref="", in_reply_to=""):
         if self.fail_next:
             self.fail_next = False
-            return SendResult(ok=False, error="smtp boom")
+            return SendResult(ok=False,error="smtp boom",outcome="definite_rejection",evidence_ref="fake:no-effect")
         self.sent.append({"to": to_email, "subject": subject, "body": body,
                           "thread_ref": thread_ref, "in_reply_to": in_reply_to})
         return SendResult(ok=True, message_id=f"<m{len(self.sent)}@x>", thread_ref="t1")
+
+    async def get_inbound(self,cursor=None,limit=50):
+        from franco.integrations.mail_provider import InboundBatch,mailbox_id
+        messages=await self.get_replies(limit=limit)
+        return InboundBatch(self.name,mailbox_id(self.name,self.config.persona.email),messages,previous_cursor=cursor,cursor=None,completeness='complete',coverage={'fixture':'synthetic complete mailbox'})
 
     async def get_replies(self, limit=50):
         return self.inbound
@@ -90,6 +95,18 @@ def make_sender(state, provider, require_approval=True):
     sender = Sender(brain=None, state=state, config=cfg, env=Env())
     sender.provider = provider  # override registry lookup
     sender.send_pacing = False  # no inter-send sleeps in tests
+    original_drain=sender._drain_due
+    async def fixture_drain():
+        from franco.inbox import Inbox
+        from franco.integrations.mail_provider import mailbox_id
+        from franco.dispatch import Dispatch
+        box=Inbox(state,sender.provider.name,mailbox_id(sender.provider.name,sender.config.persona.email))
+        await box.ingest(await sender.provider.get_inbound(cursor=await box.cursor()))
+        exact=Dispatch(state,sender.config,sender.provider)
+        for row in await state.get_outbox(status='approved'):
+            if row['kind'] in {'sequence','reply'}:await exact.approve(row['id'],row['revision'])
+        return await original_drain()
+    sender._drain_due=fixture_drain
     return sender
 
 
@@ -219,6 +236,9 @@ async def test_drain_sends_approved_due_items(state):
     provider = FakeProvider()
     sender = make_sender(state, provider, require_approval=False)
 
+    from franco.inbox import Inbox
+    from franco.integrations.mail_provider import mailbox_id
+    await Inbox(state,provider.name,mailbox_id(provider.name,sender.config.persona.email)).ingest(await provider.get_inbound())
     await sender._run_native()  # stage as approved + drain in one pass
 
     sent = await state.get_outbox(status="sent")
@@ -272,6 +292,12 @@ async def test_send_failure_recorded(state):
     provider = FakeProvider()
     provider.fail_next = True
     sender = make_sender(state, provider)
+    from franco.inbox import Inbox
+    from franco.integrations.mail_provider import mailbox_id
+    from franco.dispatch import Dispatch
+    await Inbox(state,provider.name,mailbox_id(provider.name,sender.config.persona.email)).ingest(await provider.get_inbound())
+    row=(await state.get_outbox(status='approved'))[0]
+    await Dispatch(state,sender.config,provider).approve(row['id'],row['revision'])
     await sender._drain_due()
     failed = await state.get_outbox(status="failed")
     assert failed and "smtp boom" in failed[0]["error"]

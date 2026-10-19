@@ -1,0 +1,14 @@
+{
+  "campaign_enrolled": false,
+  "list_id": "list-a",
+  "plan_revision": 1,
+  "promotions": [
+    {
+      "admission": "research_only",
+      "candidate_id": "person-candidate",
+      "candidate_revision": 1,
+      "prospect_id": "prospect-synthetic"
+    }
+  ],
+  "status": "promoted"
+}

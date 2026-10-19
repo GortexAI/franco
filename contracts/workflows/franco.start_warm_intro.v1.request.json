@@ -1,0 +1,22 @@
+{
+  "version": "axi.task.v1",
+  "request_id": "warm",
+  "idempotency_key": "warm",
+  "capability": "franco.start_warm_intro.v1",
+  "purpose": "gtm.warm_path",
+  "input": {
+    "company_id": "account",
+    "prospect_id": "target",
+    "mission_id": "mission",
+    "goal": "Synthetic research"
+  },
+  "deadline_at": "2027-01-01T00:00:00Z",
+  "budget": {
+    "max_child_calls": 32,
+    "max_depth": 3,
+    "max_external_actions": 1,
+    "max_model_calls": 0,
+    "max_input_tokens": 0,
+    "max_output_tokens": 0
+  }
+}

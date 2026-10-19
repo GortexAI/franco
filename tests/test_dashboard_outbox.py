@@ -71,6 +71,17 @@ def test_edit_pending_draft(client):
     assert saved["subject"] == "New" and saved["body"] == "Changed body"
 
 
+def test_uncertain_attempt_is_visible_without_claiming_send_or_failure(client):
+    item = stage_one(client)[0]
+    run(client.state.update_outbox_item(item['id'], status='delivery_unknown',
+                                       error='reconciliation required'))
+    data = client.get('/api/outbox').json()
+    assert [row['id'] for row in data['unresolved']] == [item['id']]
+    assert not data['sent'] and not data['failed']
+    assert client.post(f"/api/outbox/{item['id']}/edit",
+                       json={'subject': 'changed', 'body': 'changed'}).status_code == 409
+
+
 def test_edit_rejects_empty_and_non_pending(client):
     item = stage_one(client)[0]
     assert client.post(f"/api/outbox/{item['id']}/edit",

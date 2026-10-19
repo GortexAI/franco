@@ -298,6 +298,8 @@ async def heartbeat(stop_event: asyncio.Event | None = None):
             if summary.get("unprofiled", 0):
                 tasks.append(("profile", run_profile_stage(state, limit=25)))
 
+            warm_worker=getattr(state,'warm_workflow_worker',None)
+            if warm_worker is not None:tasks.append(('warm_workflows',warm_worker.tick()))
             outcomes = await _run_agents(tasks)
 
             # Phase 2: send — only after every reply-reading task this cycle

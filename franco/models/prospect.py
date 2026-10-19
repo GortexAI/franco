@@ -27,6 +27,8 @@ class Prospect(BaseModel):
     department: str = ""
     source: str = ""           # how we found them
     source_url: str = ""       # where we found the info
+    campaign_admission: str = "legacy_allowed"
+    research_origin: str = ""
     status: str = "new"        # new/contacted/replied/meeting/closed/lost
     score: int = 0
     personalization_notes: str = ""

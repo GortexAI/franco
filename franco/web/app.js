@@ -84,6 +84,8 @@ const STATUS = {
   // outbox
   pending_review: ['Waiting on you', 'waiting'],
   approved:       ['Approved', 'good'],
+  dispatching:    ['In flight', 'waiting'],
+  delivery_unknown: ['Acceptance unknown', 'waiting'],
   scheduled:      ['Scheduled', 'active'],
   sent:           ['Sent', 'good'],
   failed:         ['Failed', 'bad'],
@@ -900,12 +902,20 @@ function brainCallChips(data) {
   const chip = (label, n) => '<span class="chip">' + label + ' calls today <b>' + escHtml(String(n || 0)) + '</b></span>';
   const codex = data.codex_calls_today || 0;
   const st = data.brain_status || {};
-  // A paused brain must not look healthy: say so, and why.
+  const names = {codex: 'Codex', publik: 'publik API'};
+  // A paused brain must not look healthy: say so, and why. A publik 402
+  // carries exactly one link: where to top up.
   const paused = st.status === 'paused'
     ? '<span class="chip" title="' + escHtml(st.reason || '') + '">' +
-      escHtml(st.provider === 'codex' ? 'Codex' : 'Brain') + ' <b>paused</b>: ' +
-      escHtml((st.reason || '').slice(0, 120)) + '</span>'
+      escHtml(names[st.provider] || 'Brain') + ' <b>paused</b>: ' +
+      escHtml((st.reason || '').slice(0, 120)) +
+      (st.top_up_url ? ' <a href="' + escHtml(safeUrl(st.top_up_url)) + '" target="_blank" rel="noopener">Top up</a>' : '') +
+      '</span>'
     : '';
+  if (data.brain_provider === 'publik') {
+    return paused + chip('publik', data.publik_calls_today) +
+      (data.claude_calls_today ? chip('Claude', data.claude_calls_today) : '');
+  }
   if (data.brain_provider === 'codex') {
     return paused + chip('Codex', codex) + (data.claude_calls_today ? chip('Claude', data.claude_calls_today) : '');
   }
@@ -936,6 +946,7 @@ function emailTag(p) {
 function quotaCardHtml(data) {
   const provider = data && data.quota_provider;
   if (!provider) return '';
+  if (provider === 'publik') return publikCardHtml(data.publik || {});
   const title = provider === 'codex' ? 'Codex (ChatGPT plan) Quota' : 'Claude Subscription Quota';
   let html = '<h2>' + escHtml(title) + '</h2>';
   if (!data.quota || !Object.keys(data.quota).length) {
@@ -957,6 +968,22 @@ function quotaCardHtml(data) {
       '</div>' +
       '<div class="progress-bar"><div class="progress-fill ' + color + '" style="width:' + pct + '%"></div></div>' +
     '</div>';
+  }
+  return html;
+}
+
+// publik is paid per use, so instead of quota gauges: the balance line,
+// publik's cost sentence verbatim, and one button (sign in, or top up).
+function publikCardHtml(card) {
+  let html = '<h2>publik API</h2>';
+  if (!card.linked) {
+    return html + '<p class="muted">Not set up on this computer yet. Run <code>franco publik link</code>.</p>';
+  }
+  if (card.balance_line) html += '<p><b>' + escHtml(card.balance_line) + '</b></p>';
+  if (card.cost_sentence) html += '<p class="muted">' + escHtml(card.cost_sentence) + '</p>';
+  if (card.button_url) {
+    html += '<p><a class="btn btn-primary btn-sm" href="' + escHtml(safeUrl(card.button_url)) +
+      '" target="_blank" rel="noopener">' + escHtml(card.button) + '</a></p>';
   }
   return html;
 }
@@ -1121,7 +1148,11 @@ async function loadOutbox() {
       ['To', r => r.to_email], ['Step', r => r.step], ['Subject', r => r.subject],
       ['Sends', r => formatDate(r.send_at), true],
     ]) +
-    table('Recently sent', data.sent, [
+    table('In flight or awaiting reconciliation', data.unresolved, [
+      ['To', r => r.to_email], ['Status', r => badge(r.status), false, true],
+      ['Action', r => r.operation_ref, true], ['Next step', r => 'Inspect provider evidence; do not resend'],
+    ]) +
+    table('Recently submitted', data.sent, [
       ['To', r => r.to_email], ['Step', r => r.step], ['Subject', r => r.subject],
       ['Sent', r => formatDate(r.sent_at), true],
     ]) +
@@ -1200,7 +1231,7 @@ async function deskSave(id) {
   const body = document.getElementById('desk-edit-body').value;
   const data = await api('/api/outbox/' + encodeURIComponent(id) + '/edit', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({subject, body}),
+    body: JSON.stringify({subject, body, revision: (_desk.items.find(x => x.id === id) || {}).revision}),
   });
   if (data && data.success) { _desk.editing = false; showToast('Draft updated.', 'success'); loadOutbox(); }
   else showToast('Could not save: only drafts awaiting review can be edited.', 'error');
@@ -1228,7 +1259,7 @@ document.addEventListener('keydown', e => {
 });
 
 async function outboxAct(id, action) {
-  const data = await api('/api/outbox/' + encodeURIComponent(id) + '/' + action, {method: 'POST'});
+  const data = await api('/api/outbox/' + encodeURIComponent(id) + '/' + action, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({revision: (_desk.items.find(x => x.id === id) || {}).revision})});
   if (data && data.success) showToast(action === 'approve' ? 'Approved — will send on schedule.' : 'Rejected.', 'success');
   else showToast('Action failed.', 'error');
   loadOutbox();

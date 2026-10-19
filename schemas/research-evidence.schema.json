@@ -1,0 +1,105 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "company_candidate_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Company Candidate Id",
+      "type": "string"
+    },
+    "disclosure_fields": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Disclosure Fields",
+      "type": "array"
+    },
+    "evidence_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "expires_at": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Expires At",
+      "type": "string"
+    },
+    "field": {
+      "enum": [
+        "industry",
+        "employee_count",
+        "country",
+        "identity",
+        "news"
+      ],
+      "title": "Field",
+      "type": "string"
+    },
+    "observed_at": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Observed At",
+      "type": "string"
+    },
+    "provenance": {
+      "enum": [
+        "provider_observed",
+        "operator_confirmed",
+        "caller_reported",
+        "search_default",
+        "config_default"
+      ],
+      "title": "Provenance",
+      "type": "string"
+    },
+    "revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "source_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Source Id",
+      "type": "string"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Value"
+    }
+  },
+  "required": [
+    "evidence_id",
+    "revision",
+    "company_candidate_id",
+    "field",
+    "value",
+    "source_id",
+    "provenance",
+    "observed_at",
+    "expires_at",
+    "disclosure_fields"
+  ],
+  "title": "Evidence",
+  "type": "object"
+}

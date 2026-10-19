@@ -351,6 +351,18 @@ async def derive_pattern(
 
 # ── Verification channels ──
 
+async def gateway_domain_people(providers, domain: str, *, step: str):
+    """Planned research path; returned addresses never become inferred consent."""
+    return await providers.acquire(step,'hunter.domain_people',{'domain':domain})
+
+
+async def gateway_verify(providers, email: str, *, verifier: str, step: str):
+    """One explicit verifier; no DNS/HTML/SMTP or alternate-provider fallback."""
+    if verifier not in {'reoon.email_verify','zerobounce.email_verify','hunter.email_verify'}:
+        raise ValueError('Explicit installed verifier required')
+    return await providers.acquire(step,verifier,{'email':email})
+
+
 async def verify_reoon(email: str, api_key: str) -> Optional[dict]:
     """Reoon email-verifier — generous free tier, good catch-all flagging.
 

@@ -25,6 +25,7 @@ import base64
 import logging
 import re
 from dataclasses import dataclass, field
+from contextvars import ContextVar
 from urllib.parse import urlparse
 
 import httpx
@@ -252,6 +253,14 @@ class DiscoveryQuery:
 # ── Provider adapters ─────────────────────────────────────────────────
 
 
+@dataclass(frozen=True)
+class DiscoveryReceipt:
+    records: tuple
+    serving_provider: str
+    observed_cost: float | None
+    cost_basis: str
+
+
 class DiscoveryProvider:
     """One way of answering "who exists".
 
@@ -283,7 +292,25 @@ class DiscoveryProvider:
 
     # Shared helper: providers report their own per-query spend so the run log
     # records what actually happened, not what was projected.
-    last_cost: float = 0.0
+    @property
+    def last_cost(self):
+        return self._cost_context().get() or 0.0
+
+    @last_cost.setter
+    def last_cost(self,value):
+        self._cost_context().set(float(value))
+
+    def _cost_context(self):
+        if not hasattr(self,'_request_cost'):
+            self._request_cost=ContextVar('discovery_cost_'+str(id(self)),default=None)
+        return self._request_cost
+
+    async def fetch_result(self,client,env,query):
+        slot=self._cost_context();token=slot.set(None)
+        try:
+            records=await self.fetch(client,env,query)
+            return DiscoveryReceipt(tuple(records),self.key,slot.get(),'legacy provider observation; not gateway monetary authority')
+        finally:slot.reset(token)
 
 
 class DataForSEOListings(DiscoveryProvider):
@@ -670,6 +697,7 @@ class DiscoveryReport:
     queries: int = 0
     estimated_cost: float = 0.0
     actual_cost: float = 0.0
+    unresolved_cost_queries: int = 0
     found: int = 0
     junk: int = 0
     new_companies: int = 0
@@ -684,6 +712,7 @@ class DiscoveryReport:
             "provider": self.provider, "queries": self.queries,
             "estimated_cost": round(self.estimated_cost, 4),
             "actual_cost": round(self.actual_cost, 4),
+            "unresolved_cost_queries": self.unresolved_cost_queries,
             "found": self.found, "junk": self.junk,
             "new_companies": self.new_companies,
             "known_companies": self.known_companies,
@@ -742,15 +771,24 @@ async def run_discovery(
         raise ValueError(f"unknown discovery provider: {provider_key!r}")
 
     queries = queries or build_queries(config)
-    if provider.kind == "listings":
-        queries = await resolve_coordinates(state, queries)
     report = DiscoveryReport(provider=provider_key, queries=len(queries))
     report.estimated_cost = provider.estimate(queries)
-
     if dry_run:
         return report
-
-    env = load_env().model_dump()
+    # Released direct mappings remain available for explicit fixture conformance,
+    # but ordinary builtin entry points require a gateway-owned research plan.
+    if type(provider) in {OpenStreetMap,DataForSEOListings,DataForSEOSerp,Serper}:
+        from franco.leads.staging import stage_source
+        await stage_source(state,'discovery:'+provider_key)
+        report.stopped = "owner research gateway plan required"
+        return report
+    from franco.leads.providers import GatewayDiscoveryProvider
+    if isinstance(provider,GatewayDiscoveryProvider):
+        env = {}
+    else:
+        if provider.kind == "listings":
+            queries = await resolve_coordinates(state, queries)
+        env = load_env().model_dump()
     if not provider.configured(env):
         missing = ", ".join(k.upper() for k in provider.env_keys
                             if not env.get(k))
@@ -795,9 +833,12 @@ async def run_discovery(
                     await asyncio.sleep(OpenStreetMap.MIN_INTERVAL)
 
                 try:
-                    provider.last_cost = 0.0
-                    found = await provider.fetch(client, env, query)
-                    report.actual_cost += provider.last_cost
+                    receipt = await provider.fetch_result(client, env, query)
+                    found = list(receipt.records)
+                    if receipt.observed_cost is None:
+                        report.unresolved_cost_queries += 1
+                    else:
+                        report.actual_cost += receipt.observed_cost
                 except Exception as e:
                     # A failure is an observation about the run, not a reason
                     # to lose the queries that already succeeded.

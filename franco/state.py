@@ -448,10 +448,26 @@ MIGRATIONS: list[str] = [
         SELECT email, 'email', 'opt_out', 'migration'
         FROM prospects WHERE status = 'opted_out' AND email != '';
     """,
+    # ── v13: publik API as a third brain provider ──
+    """
+    -- publik calls count separately, like codex_calls in v11.
+    ALTER TABLE usage_log ADD COLUMN publik_calls INTEGER DEFAULT 0;
+    """,
 ]
 
-BRAIN_PROVIDERS = ("claude", "codex")
-_USAGE_LOG_COLUMN = {"claude": "claude_calls", "codex": "codex_calls"}
+# v14 is additive; all released v1–v13 scripts above remain byte-for-byte intact.
+MIGRATIONS.append("""
+    CREATE TABLE franco_instance (
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1),owner_id TEXT NOT NULL,
+        instance_id TEXT NOT NULL,contract_version TEXT NOT NULL
+    );
+    ALTER TABLE outbox ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE outbox ADD COLUMN operation_ref TEXT;
+    ALTER TABLE outbox ADD COLUMN provenance TEXT NOT NULL DEFAULT 'legacy_recorded';
+""")
+
+BRAIN_PROVIDERS = ("claude", "codex", "publik")
+_USAGE_LOG_COLUMN = {"claude": "claude_calls", "codex": "codex_calls", "publik": "publik_calls"}
 
 # When a company was last profiled: the newer of the explicit check stamp
 # (set on every attempt, reachable or not) and its latest profile observation
@@ -482,7 +498,9 @@ _CONVERSATION_COLUMNS = frozenset({
 
 
 class StateManager:
-    def __init__(self, db_path: str | None = None):
+    def __init__(self, db_path: str | None = None, *, owner_id: str | None = None, clock=None):
+        self.owner_id = owner_id
+        self.clock = clock
         self.db_path = db_path or str(DB_PATH)
 
     @asynccontextmanager
@@ -504,17 +522,81 @@ class StateManager:
         async with self._connect() as db:
             # WAL is persistent in the DB file: readers (dashboard) never
             # block the writer (agent) and vice versa.
-            await db.execute("PRAGMA journal_mode=WAL")
+            # SQLite's WAL-mode switch may return BUSY without consulting the
+            # connection busy handler when several new processes start at once.
+            import asyncio
+            import sqlite3
+            for attempt in range(20):
+                try:
+                    await db.execute("PRAGMA journal_mode=WAL")
+                    break
+                except sqlite3.OperationalError as exc:
+                    if 'locked' not in str(exc).lower() or attempt==19:raise
+                    await asyncio.sleep(.01*(attempt+1))
             await db.execute("PRAGMA synchronous=NORMAL")
 
-            async with db.execute("PRAGMA user_version") as cursor:
-                (version,) = await cursor.fetchone()
+            from franco.migrations import migrate
+            await migrate(db, MIGRATIONS)
+        if self.owner_id is not None:
+            await self.enable_coordination(self.owner_id)
 
-            for target, script in enumerate(MIGRATIONS, start=1):
-                if version < target:
-                    await db.executescript(script)
-                    await db.execute(f"PRAGMA user_version = {target}")
-                    await db.commit()
+    @asynccontextmanager
+    async def transaction(self, db=None):
+        """Pass this SAME owner connection to domain and event repositories."""
+        from gortex_axi.db.asyncio import async_unit_of_work
+        if db is not None:
+            async with async_unit_of_work(db,attempts=10,delay_ms=50): yield db
+        else:
+            async with self._connect() as connection:
+                connection.row_factory = aiosqlite.Row
+                async with async_unit_of_work(connection,attempts=10,delay_ms=50): yield connection
+
+    @asynccontextmanager
+    async def read_snapshot(self):
+        """Consistent WAL snapshot for pure research reads; no writer lock."""
+        async with self._connect() as db:
+            db.row_factory=aiosqlite.Row
+            await db.execute('BEGIN')
+            try:yield db
+            finally:await db.rollback()
+
+    async def enable_coordination(self, owner_id: str):
+        """Explicit service/bootstrap only; ordinary archive/campaign imports stay light."""
+        if not isinstance(owner_id, str) or not 1 <= len(owner_id) <= 128:
+            raise ValueError("Explicit security owner required")
+        from gortex_axi.db.asyncio import async_migrate
+        async with self._connect() as db:
+            from gortex_axi.db.asyncio import async_unit_of_work
+            async with async_unit_of_work(db):
+                async with db.execute("SELECT owner_id FROM franco_instance WHERE singleton=1") as cursor:
+                    binding = await cursor.fetchone()
+                if binding and binding[0] != owner_id: raise PermissionError("Franco owner mismatch")
+                await async_migrate(db, owner_id)
+                await db.execute("INSERT OR IGNORE INTO franco_instance VALUES (1,?,?,?)",
+                                 (owner_id, uuid.uuid4().hex, "axi.task.v1"))
+        self.owner_id = owner_id
+
+    async def claim_admission(self, prospect_id, *, policy_digest="legacy", campaign_id=None):
+        from franco.coordination.admission import WriterAdmission
+        return await WriterAdmission(self).claim(prospect_id, policy_digest=policy_digest, campaign_id=campaign_id)
+
+    async def commit_staged_sequence(self, admission, campaign, drafts, **kwargs):
+        from franco.coordination.admission import WriterAdmission
+        return await WriterAdmission(self).commit(admission, campaign, drafts, **kwargs)
+
+    async def abandon_admission(self, admission):
+        from franco.coordination.admission import WriterAdmission
+        await WriterAdmission(self).cancel(admission)
+
+    async def campaign_eligible(self, prospect_id):
+        async with self._connect() as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute("SELECT campaign_admission,company_id FROM prospects WHERE id=?", (prospect_id,)) as cursor:
+                p = await cursor.fetchone()
+            if not p or p['campaign_admission'] not in {'legacy_allowed','enrolled'}: return False
+            async with db.execute("SELECT reservation_id,stop_reason FROM account_controls WHERE company_id=?", (p['company_id'],)) as cursor:
+                control = await cursor.fetchone()
+            return not control or not (control['reservation_id'] or control['stop_reason'])
 
     # ── Companies ──
 
@@ -716,8 +798,8 @@ class StateManager:
                     email_status, phone, phone_verified, linkedin_url, title,
                     seniority, department, source, source_url, status, score,
                     personalization_notes, company, industry, company_size,
-                    created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    created_at, updated_at, campaign_admission, research_origin)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     prospect.id, prospect.company_id,
                     prospect.first_name, prospect.last_name,
@@ -732,6 +814,7 @@ class StateManager:
                     prospect.company, prospect.industry, prospect.company_size,
                     prospect.created_at.isoformat(),
                     prospect.updated_at.isoformat(),
+                    prospect.campaign_admission, prospect.research_origin,
                 ),
             )
             await db.commit()
@@ -766,7 +849,7 @@ class StateManager:
         async with self._connect() as db:
             db.row_factory = aiosqlite.Row
             async with db.execute(
-                "SELECT * FROM prospects WHERE status = ? ORDER BY created_at DESC",
+                "SELECT * FROM prospects WHERE status = ? AND campaign_admission IN ('legacy_allowed','enrolled') ORDER BY created_at DESC",
                 (status,),
             ) as cursor:
                 rows = await cursor.fetchall()
@@ -938,38 +1021,32 @@ class StateManager:
 
     _OUTBOX_COLUMNS = frozenset({
         "status", "error", "message_id", "thread_ref", "sent_at",
-        "subject", "body", "send_at", "provider", "seq_day",
+        "subject", "body", "send_at", "provider", "seq_day", "to_email",
     })
 
-    async def update_outbox_item(self, item_id: str, **kwargs):
+    async def update_outbox_item(self, item_id: str, *, expected_revision=None, **kwargs):
         fields = {k: v for k, v in kwargs.items() if k in self._OUTBOX_COLUMNS}
         if not fields:
             return
+        content=bool(set(fields)&{'subject','body','to_email','provider'})
+        if content:fields['status']='pending_review'
         sets = ", ".join(f"{k} = ?" for k in fields)
         async with self._connect() as db:
-            await db.execute(
-                f"UPDATE outbox SET {sets}, updated_at = ? WHERE id = ?",
-                (*fields.values(), _utcnow().isoformat(), item_id),
-            )
+            sql=f"UPDATE outbox SET {sets}, revision=revision+1, updated_at=? WHERE id=? AND status NOT IN ('dispatching','delivery_unknown','sent')"
+            args=[*fields.values(),_utcnow().isoformat(),item_id]
+            if expected_revision is not None:sql+=' AND revision=?';args.append(expected_revision)
+            cursor=await db.execute(sql,args)
+            if cursor.rowcount!=1:
+                from gortex_axi.tasks import TaskError
+                raise TaskError('revision_conflict')
+            if content and await (await db.execute("SELECT 1 FROM sqlite_master WHERE name='axi_proposals'")).fetchone():
+                await db.execute("UPDATE axi_proposals SET document=json_set(document,'$.state','invalidated') WHERE proposal_id IN (SELECT proposal_id FROM franco_outbox_actions WHERE outbox_id=?)",(item_id,))
             await db.commit()
 
-    async def approve_outbox(self, item_id: str | None = None) -> int:
-        """Approve one pending item, or ALL pending when item_id is None."""
-        async with self._connect() as db:
-            if item_id:
-                cursor = await db.execute(
-                    "UPDATE outbox SET status = 'approved', updated_at = ? "
-                    "WHERE id = ? AND status = 'pending_review'",
-                    (_utcnow().isoformat(), item_id),
-                )
-            else:
-                cursor = await db.execute(
-                    "UPDATE outbox SET status = 'approved', updated_at = ? "
-                    "WHERE status = 'pending_review'",
-                    (_utcnow().isoformat(),),
-                )
-            await db.commit()
-            return cursor.rowcount
+    async def approve_outbox(self, item_id=None, **options):
+        """Trusted local owner review, exact shared action decision; ordinary kinds only."""
+        from franco.action_approvals import approve
+        return await approve(self,item_id,**options)
 
     async def cancel_pending_outbox_for_prospect(
         self, prospect_id: str, reason: str = "stop_on_reply"
@@ -977,7 +1054,7 @@ class StateManager:
         """Stop-on-reply: cancel everything queued for a prospect who replied."""
         async with self._connect() as db:
             cursor = await db.execute(
-                "UPDATE outbox SET status = 'cancelled', error = ?, updated_at = ? "
+                "UPDATE outbox SET status = 'cancelled', error = ?, revision = revision + 1, updated_at = ? "
                 "WHERE prospect_id = ? AND status IN ('pending_review', 'approved')",
                 (reason, _utcnow().isoformat(), prospect_id),
             )
@@ -993,7 +1070,7 @@ class StateManager:
             return 0
         async with self._connect() as db:
             cursor = await db.execute(
-                "UPDATE outbox SET status = 'cancelled', error = ?, updated_at = ? "
+                "UPDATE outbox SET status = 'cancelled', error = ?, revision = revision + 1, updated_at = ? "
                 "WHERE kind = 'sequence' AND status IN ('pending_review', 'approved') "
                 "AND prospect_id IN (SELECT id FROM prospects WHERE company_id = ?)",
                 (reason, _utcnow().isoformat(), company_id),
@@ -1704,7 +1781,9 @@ class StateManager:
         value = (value or "").strip().lower()
         if value not in ("on", "off", ""):
             raise ValueError("autopilot must be 'on', 'off' or ''")
-        await self.set_setting(self.AUTOPILOT_KEY, value)
+        async with self.transaction() as db:
+            await db.execute("INSERT INTO settings(key,value) VALUES ('autopilot',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(value,))
+            await db.execute("INSERT INTO settings(key,value) VALUES ('campaign_policy_revision','2') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1")
 
     async def approval_required(self, config_default: bool = True) -> bool:
         """Whether new outbound drafts must wait for a human."""
@@ -1802,10 +1881,13 @@ class StateManager:
 
     # ── Reply Deduplication ──
 
-    async def is_reply_processed(self, reply_id: str) -> bool:
+    async def is_reply_processed(self, reply_id: str, *, provider=None, account_id=None) -> bool:
         """Check if a reply has already been processed."""
         if not reply_id:
             return False
+        if provider is not None or account_id is not None:
+            if not provider or not account_id:raise ValueError('Exact provider and mailbox required')
+            reply_id='mail:'+provider+':'+account_id+':'+reply_id
         async with self._connect() as db:
             async with db.execute(
                 "SELECT 1 FROM processed_replies WHERE reply_id = ?", (reply_id,)
@@ -2171,11 +2253,13 @@ class StateManager:
             ) as cursor:
                 open_conversations = (await cursor.fetchone())[0]
             async with db.execute(
-                "SELECT claude_calls, codex_calls FROM usage_log WHERE date = ?", (today,)
+                "SELECT claude_calls, codex_calls, publik_calls FROM usage_log WHERE date = ?",
+                (today,)
             ) as cursor:
                 usage_row = await cursor.fetchone()
                 usage_today = (usage_row[0] or 0) if usage_row else 0
                 codex_today = (usage_row[1] or 0) if usage_row else 0
+                publik_today = (usage_row[2] or 0) if usage_row else 0
 
         return {
             "prospects": prospect_counts,
@@ -2183,9 +2267,111 @@ class StateManager:
             "active_campaigns": active_campaigns,
             "open_conversations": open_conversations,
             "usage_today": usage_today,  # Claude calls (kept for compatibility)
-            "usage_today_by_provider": {"claude": usage_today, "codex": codex_today},
+            "usage_today_by_provider": {
+                "claude": usage_today, "codex": codex_today, "publik": publik_today,
+            },
             # Companies discovered but not yet read. The heartbeat profiles
             # these every cycle — it is free, so it never competes with the
             # Claude budget the rest of the loop is rationing.
             "unprofiled": await self.count_companies_needing_profile(),
         }
+
+# v15: a domain index over the shared durable outbox, not another event bus.
+MIGRATIONS.append("""
+    CREATE TABLE franco_domain_events (
+        sequence INTEGER PRIMARY KEY AUTOINCREMENT,event_id TEXT NOT NULL UNIQUE,
+        company_id TEXT NOT NULL,event_type TEXT NOT NULL,occurred_at TEXT NOT NULL
+    );
+    CREATE INDEX franco_events_scope ON franco_domain_events(company_id,sequence);
+    CREATE TABLE franco_event_retention (singleton INTEGER PRIMARY KEY CHECK(singleton=1),first_sequence INTEGER NOT NULL);
+    INSERT INTO franco_event_retention VALUES (1,1);
+""")
+
+# v16: account arbitration domain state; generic actions/events remain AXI-owned.
+MIGRATIONS.append("""
+    CREATE TABLE account_controls (
+        company_id TEXT PRIMARY KEY REFERENCES companies(id),epoch INTEGER NOT NULL DEFAULT 1,
+        context_revision INTEGER NOT NULL DEFAULT 1,reservation_id TEXT,stop_reason TEXT
+    );
+    CREATE TABLE account_reservations (
+        reservation_id TEXT PRIMARY KEY,company_id TEXT NOT NULL REFERENCES companies(id),
+        holder TEXT NOT NULL,mission_id TEXT NOT NULL,purpose TEXT NOT NULL,state TEXT NOT NULL,
+        epoch INTEGER NOT NULL,document TEXT NOT NULL,idempotency_key TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,possible_effect INTEGER NOT NULL DEFAULT 0,
+        settled INTEGER NOT NULL DEFAULT 0,reply_observed INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(holder,idempotency_key)
+    );
+    CREATE UNIQUE INDEX account_one_reservation ON account_reservations(company_id)
+        WHERE state IN ('held','pinned','recovery_required');
+    CREATE TABLE account_admissions (
+        admission_id TEXT PRIMARY KEY,company_id TEXT NOT NULL,prospect_id TEXT NOT NULL,
+        epoch INTEGER NOT NULL,kind TEXT NOT NULL,state TEXT NOT NULL,expires_at TEXT NOT NULL,document TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX account_one_admission ON account_admissions(company_id) WHERE state='claimed';
+    CREATE TABLE account_paused_cold (
+        reservation_id TEXT NOT NULL,outbox_id TEXT NOT NULL,revision INTEGER NOT NULL,prior_status TEXT NOT NULL,
+        PRIMARY KEY(reservation_id,outbox_id)
+    );
+""")
+
+# v17: research promotion does not become executable through legacy status/score.
+MIGRATIONS.append("""
+    ALTER TABLE prospects ADD COLUMN campaign_admission TEXT NOT NULL DEFAULT 'legacy_allowed';
+    ALTER TABLE prospects ADD COLUMN research_origin TEXT NOT NULL DEFAULT '';
+""")
+
+# v18: owner-controlled research projections. Provider balances stay in gateway.
+MIGRATIONS.append("""
+    CREATE TABLE research_authorizations (
+        authorization_id TEXT PRIMARY KEY,revision INTEGER NOT NULL,document TEXT NOT NULL
+    );
+    CREATE TABLE research_plans (
+        list_id TEXT NOT NULL,revision INTEGER NOT NULL,document TEXT NOT NULL,
+        PRIMARY KEY(list_id,revision)
+    );
+    CREATE TABLE research_artifacts (
+        list_id TEXT NOT NULL,plan_revision INTEGER NOT NULL,kind TEXT NOT NULL,
+        artifact_id TEXT NOT NULL,revision INTEGER NOT NULL,document TEXT NOT NULL,
+        PRIMARY KEY(list_id,plan_revision,kind,artifact_id,revision),
+        FOREIGN KEY(list_id,plan_revision) REFERENCES research_plans(list_id,revision)
+    );
+    CREATE TABLE research_promotions (
+        list_id TEXT NOT NULL,plan_revision INTEGER NOT NULL,candidate_id TEXT NOT NULL,
+        candidate_revision INTEGER NOT NULL,prospect_id TEXT NOT NULL,document TEXT NOT NULL,
+        PRIMARY KEY(list_id,plan_revision,candidate_id,candidate_revision)
+    );
+""")
+
+# v19: domain bindings/quota; generic tasks/proposals/actions/attempts stay AXI-owned.
+MIGRATIONS.append("""
+    CREATE TABLE franco_outbox_actions (
+        outbox_id TEXT NOT NULL,revision INTEGER NOT NULL,binding_digest TEXT NOT NULL,
+        proposal_id TEXT NOT NULL,action_id TEXT NOT NULL UNIQUE,
+        PRIMARY KEY(outbox_id,revision,binding_digest)
+    );
+    CREATE TABLE franco_send_quota (
+        action_id TEXT PRIMARY KEY,account_id TEXT NOT NULL,quota_day TEXT NOT NULL,state TEXT NOT NULL
+    );
+    CREATE TABLE franco_send_accounts (
+        provider TEXT PRIMARY KEY,document TEXT NOT NULL
+    );
+""")
+
+# v20: processing index over shared durable inbox; source bodies remain owner-local.
+MIGRATIONS.append("""
+    CREATE TABLE franco_inbox_work (
+        producer_id TEXT NOT NULL,event_id TEXT NOT NULL,state TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,last_error TEXT,claim_token TEXT,claim_until TEXT,
+        PRIMARY KEY(producer_id,event_id)
+    );
+    INSERT INTO settings(key,value) VALUES ('reply_coverage_required','1')
+        ON CONFLICT(key) DO NOTHING;
+""")
+
+# v21: causation constraints and optimistic conversation revisions.
+MIGRATIONS.append("""
+    ALTER TABLE outbox ADD COLUMN causation_ref TEXT NOT NULL DEFAULT '';
+    CREATE UNIQUE INDEX franco_one_reply_cause ON outbox(causation_ref)
+        WHERE kind='reply' AND causation_ref!='';
+    ALTER TABLE conversations ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+""")

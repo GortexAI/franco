@@ -13,7 +13,7 @@ import json
 import logging
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 import pytz
 
@@ -103,6 +103,27 @@ class Writer:
         self.config = config
         self.env = env
 
+    def _policy_digest(self):
+        from franco.coordination.admission import policy_fingerprint
+        return policy_fingerprint(self.config)
+
+    async def _claim(self, prospect, campaign_id=None):
+        from gortex_axi.tasks import TaskError
+        try:
+            return await self.state.claim_admission(prospect.id, policy_digest=self._policy_digest(), campaign_id=campaign_id)
+        except TaskError as exc:
+            logger.info("Writer: admission held (%s)", exc.code)
+            return None
+
+    async def _commit(self, admission, campaign, drafts, **options):
+        from gortex_axi.tasks import TaskError
+        try:
+            return await self.state.commit_staged_sequence(admission,campaign,drafts,policy_digest=self._policy_digest(),**options)
+        except TaskError as exc:
+            await self.state.abandon_admission(admission)
+            logger.info("Writer: draft lost admission (%s)",exc.code)
+            return "",0
+
     @property
     def is_native(self) -> bool:
         return self.config.channels.email.provider in NATIVE_PROVIDERS
@@ -154,31 +175,33 @@ class Writer:
                 f"{len(prospects)} prospects."
             )
 
-            # Generate the email sequence
+            claims=[]
+            for prospect in prospects:
+                admission=await self._claim(prospect)
+                if admission:claims.append((prospect,admission))
+            if not claims:continue
+            prospects=[p for p,_ in claims]
             sequence = await self._write_sequence(prospects)
             if not sequence:
-                logger.warning(f"Writer: Failed to generate sequence for {batch_name}")
+                for _,admission in claims:await self.state.abandon_admission(admission)
                 continue
-
-            # Create the campaign
-            campaign = Campaign(
-                id="",
-                name=batch_name,
-                channel="email",
-                sequence=sequence,
-                prospect_ids=[p.id for p in prospects],
-                status="draft",
-            )
-            campaign_id = await self.state.add_campaign(campaign)
-
-            # Mark prospects so they aren't picked up again
-            for p in prospects:
-                await self.state.update_prospect_status(p.id, "queued")
-
-            # Native providers: replace the shared template for email 1 with
-            # a per-prospect draft grounded in that company's actual facts.
-            if self.is_native:
-                await self._personalize_first_emails(campaign_id, prospects)
+            campaign=Campaign(id="",name=batch_name,channel="email",sequence=sequence,prospect_ids=[],status="draft")
+            campaign_id="";staged_prospects=[]
+            require_approval=await self.state.approval_required(getattr(self.config.channels.email,'require_approval',True))
+            footer=build_footer(self.config.compliance,self.config.persona) if getattr(self.config,'compliance',None) else ''
+            for prospect,admission in claims:
+                personalized=await self._write_personal_email(prospect) if self.is_native else None
+                values={'first_name':prospect.first_name,'last_name':prospect.last_name,'company':prospect.company,'title':prospect.title,'sender_name':self.config.persona.name,'personalization':prospect.personalization_notes}
+                drafts=[];delay=0;now=datetime.now(timezone.utc).replace(tzinfo=None)
+                for step in sequence:
+                    delay+=max(0,step.delay_days)
+                    subject=personalized['subject'] if personalized and step.step==1 else render(step.subject,values)
+                    body=personalized['body'] if personalized and step.step==1 else render(step.body,values)
+                    drafts.append({'step':step.step,'subject':subject,'body':with_footer(body,footer),'send_at':(now+timedelta(days=delay)).isoformat()})
+                cid,_=await self._commit(admission,campaign,drafts,campaign_id=campaign_id or None,status='pending_review' if require_approval else 'approved',provider=self.config.channels.email.provider)
+                if cid:campaign_id=cid;staged_prospects.append(prospect)
+            if not campaign_id:continue
+            prospects=staged_prospects
 
             await self.state.log_action(
                 action_type="write_campaign",
@@ -283,6 +306,8 @@ class Writer:
             campaign_id = ""   # created on the first account that stages
             staged = 0
             for p, company, obs in rows:
+                admission=await self._claim(p)
+                if not admission:continue
                 values = {
                     "first_name": p.first_name, "last_name": p.last_name,
                     "company": company.name or p.company, "title": p.title,
@@ -294,27 +319,15 @@ class Writer:
                 unfilled = {m for _, subj, body in drafts
                             for m in MERGE_FIELD_RE.findall(subj + body)}
                 if unfilled:
+                    await self.state.abandon_admission(admission)
                     logger.warning(
                         f"Writer: {p.email} skipped — no value for "
                         f"{sorted(unfilled)}. Fix the import and it will be retried.")
                     continue
-                if not campaign_id:
-                    campaign_id = await self.state.add_campaign(Campaign(
-                        id="", name=spec.name or key, channel="email", sequence=steps,
-                        prospect_ids=[r[0].id for r in rows], status="active",
-                        campaign_key=key,
-                    ))
-                for s, subject, body in drafts:
-                    await self.state.add_outbox_item(
-                        prospect_id=p.id, campaign_id=campaign_id, step=s.step,
-                        to_email=p.email, subject=subject,
-                        body=with_footer(body, footer),
-                        send_at=send_at_utc(add_business_days(day1, s.day - 1),
-                                            outreach.send_hour, outreach.timezone),
-                        status=status, provider=provider, seq_day=s.day,
-                    )
-                await self.state.update_prospect_status(p.id, "queued")
-                staged += 1
+                campaign=Campaign(id="",name=spec.name or key,channel="email",sequence=steps,prospect_ids=[],status="active",campaign_key=key)
+                payload=[{"step":step.step,"subject":subject,"body":with_footer(body,footer),"send_at":send_at_utc(add_business_days(day1,step.day-1),outreach.send_hour,outreach.timezone),"seq_day":step.day} for step,subject,body in drafts]
+                cid,count=await self._commit(admission,campaign,payload,campaign_id=campaign_id or None,status=status,provider=provider)
+                if cid and count:campaign_id=cid;staged+=1
 
             if not staged:
                 continue
@@ -453,6 +466,8 @@ class Writer:
             campaign_id = ""   # created on the first account that stages
             staged = 0
             for p, company, placement, cite, trigger in rows:
+                admission=await self._claim(p)
+                if not admission:continue
                 values = {
                     "first_name": p.first_name, "last_name": p.last_name,
                     "company": company.name or p.company, "title": p.title,
@@ -465,6 +480,7 @@ class Writer:
                         p, company, funnel, benefits[funnel.benefit],
                         persona_angle(funnel, p.title), placement.reasons, cite)
                     if not first:
+                        await self.state.abandon_admission(admission)
                         logger.warning(f"Writer (raad): no usable draft for {p.email}; retried next cycle.")
                         continue
                     drafts.append((seq[0], first["subject"], first["body"]))
@@ -473,26 +489,13 @@ class Writer:
                 unfilled = {m for _, subj, body in drafts
                             for m in MERGE_FIELD_RE.findall(subj + body)}
                 if unfilled:
+                    await self.state.abandon_admission(admission)
                     logger.warning(f"Writer (raad): {p.email} skipped — no value for {sorted(unfilled)}.")
                     continue
-                if not campaign_id:
-                    campaign_id = await self.state.add_campaign(Campaign(
-                        id="", name=funnel.name or key, channel="email", sequence=seq,
-                        prospect_ids=[r[0].id for r in rows], status="active",
-                        campaign_key=key,
-                    ))
-                for step, subject, body in drafts:
-                    await self.state.add_outbox_item(
-                        prospect_id=p.id, campaign_id=campaign_id, step=step.step,
-                        to_email=p.email, subject=subject, body=with_footer(body, footer),
-                        send_at=send_at_utc(add_business_days(day1, step.day - 1),
-                                            outreach.send_hour, outreach.timezone),
-                        status=status, provider=provider, seq_day=step.day,
-                    )
-                if not company.campaign_key:
-                    await self.state.update_company_account(company.id, campaign_key=key)
-                await self.state.update_prospect_status(p.id, "queued")
-                staged += 1
+                campaign=Campaign(id="",name=funnel.name or key,channel="email",sequence=seq,prospect_ids=[],status="active",campaign_key=key)
+                payload=[{"step":step.step,"subject":subject,"body":with_footer(body,footer),"send_at":send_at_utc(add_business_days(day1,step.day-1),outreach.send_hour,outreach.timezone),"seq_day":step.day} for step,subject,body in drafts]
+                cid,count=await self._commit(admission,campaign,payload,campaign_id=campaign_id or None,status=status,provider=provider,company_campaign_key=key if not company.campaign_key else None)
+                if cid and count:campaign_id=cid;staged+=1
 
             if not staged:
                 continue
@@ -610,26 +613,18 @@ Return ONLY JSON: {{"subject": "...", "body": "..."}}"""
 
         drafted = 0
         for prospect in prospects:
+            admission=await self._claim(prospect,campaign_id)
+            if not admission:continue
             try:
                 draft = await self._write_personal_email(prospect)
             except Exception as e:
                 logger.warning(f"Writer: personal draft failed for {prospect.email}: {e}")
                 continue
             if not draft:
+                await self.state.abandon_admission(admission)
                 continue
-            item_id = await self.state.add_outbox_item(
-                prospect_id=prospect.id,
-                campaign_id=campaign_id,
-                step=1,
-                to_email=prospect.email,
-                subject=draft["subject"],
-                body=with_footer(draft["body"], footer),
-                send_at=now,
-                status=status,
-                provider=provider,
-            )
-            if item_id:
-                drafted += 1
+            _,count=await self._commit(admission,Campaign(id=campaign_id),[{"step":1,"subject":draft["subject"],"body":with_footer(draft["body"],footer),"send_at":now}],campaign_id=campaign_id,status=status,provider=provider)
+            drafted+=count
 
         if drafted:
             logger.info(
@@ -679,36 +674,15 @@ Return ONLY JSON: {{"subject": "...", "body": "..."}}"""
         if self.skills:
             prompt += "\n\n" + self.skills
 
-        prompt += f"""
-
-Write ONE cold email (the very first touch) to this specific person.
-
-FACTS — everything you know about them. Every claim about the prospect in
-your email must come from these facts. If a fact isn't listed here, you
-don't know it — do not invent funding rounds, mutual contacts, metrics,
-or anything else:
-{chr(10).join(facts)}
-
-Requirements:
-- Under 75 words. One specific observation from the FACTS above, one
-  question. No pitch, no product name.
-- Write the actual text (no merge variables — you know their name/company).
-- Subject: lowercase, 2-5 words.
-- Follow every STRICT EMAIL RULE above.
-
-Return ONLY JSON: {{"subject": "...", "body": "..."}}"""
+        from franco.leads.drafting import personal_email_instructions
+        prompt += personal_email_instructions(facts)
 
         result = await self.brain.think_json(
             prompt, session_id="franco-writer",
             agent="writer", task="personal_email",
         )
-        if not isinstance(result, dict):
-            return None
-        subject = str(result.get("subject") or "").strip()
-        body = str(result.get("body") or "").strip()
-        if not subject or not body:
-            return None
-        return {"subject": subject[:120], "body": body[:2000]}
+        from franco.leads.drafting import parse_personal_email
+        return parse_personal_email(result)
 
     async def _write_sequence(self, prospects: list) -> list[EmailStep]:
         """Ask the brain to write a 3-email sequence."""

@@ -1,0 +1,43 @@
+{
+  "$id": "https://schemas.gortex.example/extensions/franco/1.0/company-judge.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "candidate_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "disposition": {
+      "enum": [
+        "fit",
+        "needs_review"
+      ],
+      "title": "Disposition",
+      "type": "string"
+    },
+    "evidence_digest": {
+      "pattern": "^sha256:[a-f0-9]{64}$",
+      "title": "Evidence Digest",
+      "type": "string"
+    },
+    "reasons": {
+      "items": {
+        "maxLength": 2000,
+        "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Reasons",
+      "type": "array"
+    }
+  },
+  "required": [
+    "candidate_id",
+    "evidence_digest",
+    "disposition",
+    "reasons"
+  ],
+  "title": "JudgeResult",
+  "type": "object"
+}

@@ -1,0 +1,30 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "const": "observed",
+      "title": "Status",
+      "type": "string"
+    },
+    "predicted_admission": {
+      "title": "Predicted Admission",
+      "type": "boolean"
+    },
+    "actual_activity": {
+      "title": "Actual Activity",
+      "type": "string"
+    },
+    "context_version": {
+      "title": "Context Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "predicted_admission",
+    "actual_activity",
+    "context_version"
+  ],
+  "title": "ShadowOutput",
+  "type": "object"
+}

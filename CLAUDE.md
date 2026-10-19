@@ -63,6 +63,8 @@ People will ask "how does this work?" — explain it simply:
 
 - **"Can it use ChatGPT / Codex instead of Claude?"** → Yes, opt-in. Install Codex CLI 0.159.3 (`npm install -g @openai/codex@0.159.3`; other versions are refused), run `codex login` with ChatGPT, and set `brain: { provider: codex, model: gpt-5.5 }` in franco.yaml (or choose codex in `franco setup`, which suggests gpt-5.5, or `franco train <url> --provider codex --model gpt-5.5`). gpt-5.5 is the verified text-only model; a blank model fails on current accounts because the live catalog hides it, and code-mode models are refused. Claude stays the default; Franco never switches providers on its own. Each Codex call runs isolated with no tools — see "Using a ChatGPT plan instead (Codex)" in the README. macOS and Linux only; on Windows, Codex is refused, so use Claude. Don't edit the user's own `~/.codex` config to make it work.
 
+- **"I don't have Claude Max or ChatGPT. Can I still use it?"** → Yes, opt-in: publik API, paid per use from a publik balance. Run `franco publik link` (it shows publik's terms and sets the computer up only after a yes), then set `brain: { provider: publik }` in franco.yaml (models: `publik-fast`, `publik-balanced`, `publik-smart` only). A new computer starts at $0.00, with $0.05 free once it's linked to a publik account. Out of balance, Franco pauses and shows one top-up link. See "No subscription? Pay per use (publik API)" in the README. Never print the `pk_` key; `franco/publik-app-token.txt` is public by design.
+
 - **"What's the dashboard?"** → Run `franco dashboard` to see a local web UI at localhost:5555. It opens on **Today**: anything waiting on a decision, then the pipeline. The other tabs:
   - Signals, Companies, Activity, Usage, Settings;
   - **Contacts**, with Import CSV;
@@ -325,6 +327,7 @@ franco funnels               # Raad mode: funnels and how companies split; --com
 franco suppress list|add|remove|import|export   # Shared do-not-contact list (CSV in/out)
 franco signals               # The signal vocabulary; --confirm / --reject CODES (or 'free' / 'all')
 franco discover              # Find businesses; --providers / --estimate / --provider <key>
+franco publik link|status    # publik API (pay-per-use brain provider): set up / balance
 franco autopilot on|off|default|status  # Send without review (runtime toggle)
 franco sending pause|resume  # Kill switch for all outbound
 ```
@@ -338,3 +341,51 @@ franco sending pause|resume  # Kill switch for all outbound
 - **Codex calls fail** (`brain.provider: codex`): the log line says why — `codex login` with ChatGPT (also when the login "has expired or is due for renewal": Franco never renews it), install the supported Codex version (`franco status --check` shows what's wrong without a model call; while Codex is unusable Franco pauses whole cycles on purpose), pick a `brain.model` without code mode, or remove whatever Codex config layer is forcing tools/hooks/MCP back on. Never weaken Franco's isolation checks to get past it.
 - **Instantly API 401**: Wrong API key or needs the Growth plan for API access
 - **Google search rate limiting**: Franco automatically falls back to DuckDuckGo and Bing. For reliable search, add a Serper API key ($5/mo).
+
+### Native coordination development
+
+The optional coordination extra uses the local gortex-axi/gortex-gateway packages.
+StateManager.transaction supplies the async owner transaction for domain/events;
+only explicit owner service bootstrap installs AXI tables. Preserve migrations
+1–13 (including publik). See docs/COORDINATION.md. No live authority is added.
+
+Checkpoint05 adds account arbitration and a common Writer/sequence admission
+boundary (local coordination extra required), scoped native events and reads,
+and opt-in research domain1.0. Promoted research prospects remain research_only
+until separate owner/grant enrollment. Deterministic company qualification is
+evidence-based; the optional X-011 judge is disabled and accepts fake adapters
+only until F-016. See [coordination](docs/COORDINATION.md) and
+[research foundations](docs/RESEARCH.md). Build/source orchestration and actual
+provider dispatch cutover remain later tasks; no live readiness is implied.
+
+Checkpoint07 research integration now provides durable native gateway intents and receipt projections through the existing async owner transaction. See docs/RESEARCH.md. Provider/model access stays fake-only; orchestration remains F-019.
+
+Research provider compatibility now uses per-acquisition receipts and task-local legacy discovery costs. Gateway paths select connection references and retain unknown coverage; see docs/RESEARCH.md.
+
+Research news and pure opener artifacts are source/identity/freshness checked. Optional model work is fake-only and natively bounded; no campaign or messaging outbox is created. See docs/RESEARCH.md.
+
+Configured research services now offer durable build with qualification before contact work. Scout/import/discovery intake stays research_only; legacy sources need an explicit owner gateway plan and separate campaign enrollment. See docs/RESEARCH.md.
+
+Research interfaces (F-021): native typed client and `franco research` CLI, separate scoped owner review/decision listener and expiring CSV/JSON resource exports are available. Gateway costs remain receipt projections; model money/Adam/full F-013 dashboard are explicitly unavailable. See `docs/LEAD_RESEARCH.md`.
+
+Research conformance (F-022): `python -m franco.leads.demo` exercises separate authenticated fake services, lost admission acknowledgment, both restarts, all four native capabilities and standalone CLI/export consistency. Deterministic faults preserve uncertain exposure and research-only admission. See `docs/LEAD_RESEARCH_RECOVERY.md`, `docs/LEAD_RESEARCH_PILOT.md` and frozen `evals/lead_research/cohort.json`. Live accounts/terms/prices/pilot remain unverified or not run.
+
+Native dispatch development (F005): native Sender delegates final current-state/quota/account checks and provider I/O to the owner-local shared AXI action boundary. Legacy approved projections require exact authority; unknown attempts remain pinned. See docs/DISPATCH.md. No live validation.
+
+Checkpoint10 native mail: exact operator/campaign-policy approvals, typed uncertain outcomes/reconciliation, required durable inbox coverage and transactional reply safety/drafts now use the shared owner runtime. See docs/DISPATCH.md and docs/INBOUND.md. Live Gmail/SMTP/account access and old Sender credential cutover remain unverified; research_only records remain excluded.
+
+Checkpoint11 F007: optional server-configured trusted approval/attempt source enables native action permits and verified receipt ingestion; exact own-reservation recovery, independent stops and unknown pins remain enforced. See docs/COORDINATION.md. Synthetic only; coordinated introduction execution is still gated on C006/A010.
+
+Checkpoint11 A010: explicitly configured native owner execution uses exact operator approval, Franco permits, shared durable attempts and evidence-only restart reconciliation. Outcomes remain attributed; accepted-message reply correlation preserves independent account stops. Default execution remains disabled; synthetic/fake-only validation. See docs/COORDINATION.md and docs/INBOUND.md.
+
+Checkpoint11 F012: optional selected-account warm workflow over native tasks, exact owner review and durable child references; heartbeat retained. F021 handoff is opt-in and requires separate enrollment. See docs/WARM_WORKFLOWS.md. Synthetic/fake-only validation; full operations review remains F013.
+
+F013 optional operations are configured via `FrancoService.configure_operations`;
+no extra default capabilities. Read docs/AXI.md. Owner decisions remain exact
+revision/digest through the separate control service; peer tokens cannot approve.
+Unknown pins stay inspectable after expiry/source revocation without private bodies.
+
+E005 stale-restore protection uses RetainedDispatchFence (explicit first
+initialization; missing/wrong external identity refuses resume) outside owner
+backup sets. Read implementation/docs/DEPLOYMENT.md and docs/RECOVERY.md. Never
+reinitialize a lost external fence to make an old snapshot send again.

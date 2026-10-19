@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "limit": {
+      "default": 100,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+    },
+    "list_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "List Id",
+      "type": "string"
+    },
+    "offset": {
+      "default": 0,
+      "maximum": 100,
+      "minimum": 0,
+      "title": "Offset",
+      "type": "integer"
+    },
+    "plan_revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Plan Revision",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "list_id",
+    "plan_revision"
+  ],
+  "title": "GetInput",
+  "type": "object"
+}

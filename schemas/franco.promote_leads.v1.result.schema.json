@@ -1,0 +1,115 @@
+{
+  "$defs": {
+    "Promotion": {
+      "additionalProperties": false,
+      "properties": {
+        "admission": {
+          "const": "research_only",
+          "default": "research_only",
+          "title": "Admission",
+          "type": "string"
+        },
+        "candidate_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "candidate_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Candidate Revision",
+          "type": "integer"
+        },
+        "disposition": {
+          "default": "promoted",
+          "enum": [
+            "promoted",
+            "already_present",
+            "blocked",
+            "needs_review"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        },
+        "prospect_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Prospect Id"
+        },
+        "reasons": {
+          "default": [],
+          "items": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "candidate_revision",
+        "prospect_id"
+      ],
+      "title": "Promotion",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "campaign_enrolled": {
+      "const": false,
+      "default": false,
+      "title": "Campaign Enrolled",
+      "type": "boolean"
+    },
+    "list_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "List Id",
+      "type": "string"
+    },
+    "plan_revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Plan Revision",
+      "type": "integer"
+    },
+    "promotions": {
+      "items": {
+        "$ref": "#/$defs/Promotion"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Promotions",
+      "type": "array"
+    },
+    "status": {
+      "enum": [
+        "promoted",
+        "reviewed"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "list_id",
+    "plan_revision",
+    "promotions"
+  ],
+  "title": "PromoteResult",
+  "type": "object"
+}

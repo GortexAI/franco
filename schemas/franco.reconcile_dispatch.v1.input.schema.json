@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "action_id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Action Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "action_id"
+  ],
+  "title": "Reconcile",
+  "type": "object"
+}

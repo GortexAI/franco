@@ -1,0 +1,38 @@
+{
+  "capabilities": [
+    {
+      "name": "franco.start_warm_intro.v1",
+      "summary": "Admit one selected-account introduction workflow; independent exact review still required.",
+      "when_to_use": "Configured owner adoption after separate enrollment.",
+      "effect": "local_write",
+      "allowed_caller_classes": [
+        "owner"
+      ],
+      "implementation_status": "implemented",
+      "availability": "authorized",
+      "input_schema": "franco.start_warm_intro.v1.input.schema.json",
+      "result_schema": "franco.start_warm_intro.v1.result.schema.json",
+      "preconditions": [
+        "Selected enrolled account/current source scopes.",
+        "Explicit configured Adam peer and sender account."
+      ],
+      "errors": [
+        "scope_denied",
+        "context_changed",
+        "budget_exhausted",
+        "account_active"
+      ],
+      "completion_means": "Workflow admitted, not an introduction, delivery or business success.",
+      "does_not_imply": [
+        "Owner approval, provider execution or a meeting."
+      ],
+      "implementation_tasks": [
+        "F-012"
+      ],
+      "examples": {
+        "request": "local",
+        "result": "local"
+      }
+    }
+  ]
+}

@@ -1,0 +1,231 @@
+{
+  "$defs": {
+    "ConnectionRef": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Account Id",
+          "type": "string"
+        },
+        "connection_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Connection Id",
+          "type": "string"
+        },
+        "provider": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "connection_id",
+        "account_id",
+        "provider",
+        "revision"
+      ],
+      "title": "ConnectionRef",
+      "type": "object"
+    },
+    "Criterion": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "enum": [
+            "industry",
+            "employee_count",
+            "country"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "maximum": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum"
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum"
+        },
+        "operator": {
+          "enum": [
+            "one_of",
+            "range"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "values": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "field",
+        "required",
+        "operator",
+        "values",
+        "minimum",
+        "maximum"
+      ],
+      "title": "Criterion",
+      "type": "object"
+    },
+    "ICP": {
+      "additionalProperties": false,
+      "properties": {
+        "criteria": {
+          "items": {
+            "$ref": "#/$defs/Criterion"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Criteria",
+          "type": "array"
+        },
+        "icp_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Icp Id",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "icp_id",
+        "revision",
+        "criteria"
+      ],
+      "title": "ICP",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "authorization_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Authorization Id",
+      "type": "string"
+    },
+    "connections": {
+      "items": {
+        "$ref": "#/$defs/ConnectionRef"
+      },
+      "maxItems": 20,
+      "title": "Connections",
+      "type": "array"
+    },
+    "disclosure_fields": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Disclosure Fields",
+      "type": "array"
+    },
+    "expected_revision": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "icp": {
+      "$ref": "#/$defs/ICP"
+    },
+    "inputs": {
+      "additionalProperties": {
+        "maxLength": 2000,
+        "type": "string"
+      },
+      "maxProperties": 20,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1
+      },
+      "title": "Inputs",
+      "type": "object"
+    },
+    "list_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "List Id",
+      "type": "string"
+    },
+    "max_calls": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Max Calls",
+      "type": "integer"
+    },
+    "operations": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Operations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "list_id",
+    "expected_revision",
+    "authorization_id",
+    "icp",
+    "inputs",
+    "disclosure_fields",
+    "operations",
+    "connections",
+    "max_calls"
+  ],
+  "title": "PlanInput",
+  "type": "object"
+}

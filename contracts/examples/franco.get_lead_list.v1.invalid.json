@@ -1,0 +1,8 @@
+{
+  "expected": "invalid_request",
+  "input": {
+    "list_id": "list-a",
+    "owner_id": "forged-owner",
+    "plan_revision": 1
+  }
+}

@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -270,7 +271,9 @@ def cmd_status(args):
         by_provider = summary.get("usage_today_by_provider", {})
         print(f"  Claude calls today:   {by_provider.get('claude', summary['usage_today'])}")
         print(f"  Codex calls today:    {by_provider.get('codex', 0)}")
-        from franco.brain import BRAIN_STATUS_KEY, Brain, active_brain_status
+        if by_provider.get("publik"):
+            print(f"  publik calls today:   {by_provider['publik']}")
+        from franco.brain import BRAIN_STATUS_KEY, PROVIDER_LABELS, Brain, active_brain_status
         from franco.config import ConfigError, load_brain_config
         try:
             brain_config = load_brain_config()
@@ -297,13 +300,18 @@ def cmd_status(args):
                 elif brain.provider == "codex":
                     print(f"  Brain:                {label} ready (CLI, isolation, login, "
                           "model and account checked; no prompt sent)")
+                elif brain.provider == "publik":
+                    print(f"  Brain:                {label} ready (key set up; balance is "
+                          "checked by the first call)")
                 else:
                     print(f"  Brain:                {label} (not checked: Claude is checked "
                           "by its first call)")
         elif brain_status.get("status") == "paused":
-            label = {"claude": "Claude", "codex": "Codex"}.get(brain_status.get("provider"), "Brain")
+            label = PROVIDER_LABELS.get(brain_status.get("provider"), "Brain")
             print(f"  Brain:                {label} PAUSED since {brain_status.get('since', '?')}")
             print(f"                        {brain_status.get('reason', '')}")
+            if brain_status.get("top_up_url"):
+                print(f"                        Top up: {brain_status['top_up_url']}")
         print()
         return healthy
 
@@ -343,7 +351,8 @@ def cmd_usage(args):
         except Exception:
             pass
 
-        label = {"claude": "Claude", "codex": "Codex"}.get(provider, "Brain")
+        from franco.brain import PROVIDER_LABELS
+        label = PROVIDER_LABELS.get(provider, "Brain")
         print(f"\n  {label} Usage")
         print("  " + "=" * 52)
         if windows:
@@ -357,6 +366,11 @@ def cmd_usage(args):
                   "version, and network).")
         elif provider == "claude":
             print("  Quota gauge unavailable (run 'claude login' or check network).")
+        elif provider == "publik":
+            from franco import publik
+            card = publik.card()
+            print(f"  {card['balance_line'] or 'Paid per use from a publik balance.'}"
+                  if card.get("linked") else "  Not set up yet: run 'franco publik link'.")
 
         totals = await state.usage_totals()
         print()
@@ -497,9 +511,16 @@ def cmd_outbox(args):
 
         pending = await state.get_outbox(status="pending_review", limit=50)
         approved = await state.get_outbox(status="approved", limit=10)
+        unresolved = (await state.get_outbox(status="dispatching", limit=25)
+                      + await state.get_outbox(status="delivery_unknown", limit=25))
         print(f"\n  Outbox — {len(pending)} awaiting approval, "
-              f"{len(approved)}+ approved/scheduled")
+              f"{len(approved)}+ approved/scheduled, {len(unresolved)} unresolved")
         print("  " + "=" * 60)
+        for item in unresolved:
+            print(f"  [{item['id']}] {item['status']} → {item['to_email']} "
+                  f"action {item.get('operation_ref', '')}")
+        if unresolved:
+            print("  Inspect provider evidence for unresolved attempts; do not resend.")
         for item in pending:
             print(f"\n  [{item['id']}] step {item['step']} ({item['kind']}) "
                   f"→ {item['to_email']}  (send {item['send_at'][:16]})")
@@ -554,7 +575,7 @@ async def _edit_outbox_item(state, item_id: str):
     if subject == item["subject"] and body == item["body"].strip():
         print("\n  No changes.\n")
         return
-    await state.update_outbox_item(item_id, subject=subject, body=body)
+    await state.update_outbox_item(item_id, expected_revision=item["revision"], subject=subject, body=body)
     print("\n  Saved. Approve it with: franco outbox --approve " + item_id + "\n")
 
 
@@ -1003,7 +1024,7 @@ def cmd_autopilot(args):
             print("\n  Autopilot ON. New emails and replies are approved as they're")
             print("  drafted and send on schedule with no review.")
             if not args.keep_pending:
-                n = await state.approve_outbox()
+                n = await state.approve_outbox(campaign_policy=True)
                 print(f"  Approved {n} email(s) already waiting in the outbox.")
             print("  Still enforced: send gate, footer + blocked claims, suppression,")
             print("  account stop, daily cap, quiet hours, bounce kill switch.")
@@ -1031,6 +1052,50 @@ def cmd_autopilot(args):
     asyncio.run(_run())
 
 
+def publik_link(confirm) -> bool:
+    """Show publik's disclosure and provision this computer only after a
+    yes from ``confirm(question) -> bool``. Prints the first-run card. The
+    key goes straight to the credential file and is never printed."""
+    from franco import publik
+
+    print("\n  " + publik.DISCLOSURE)
+    if not confirm("Use publik API on this computer?"):
+        print("  Not linked. Franco keeps using the provider in franco.yaml.\n")
+        return False
+    try:
+        publik.provision()
+    except RuntimeError as e:
+        print(f"\n  ✗ {e}\n")
+        return False
+    _print_publik_card()
+    return True
+
+
+def _print_publik_card():
+    from franco import publik
+
+    card = publik.card()
+    if not card.get("linked"):
+        print("\n  publik API: not set up on this computer. Run 'franco publik link'.\n")
+        return
+    print("\n  publik API: ✓ set up on this computer")
+    if card["balance_line"]:
+        print(f"  {card['balance_line']}")
+    if card["cost_sentence"]:
+        print(f"  {card['cost_sentence']}")
+    if card["button_url"]:
+        print(f"  {card['button']}: {card['button_url']}")
+    print("  Use it: set  brain: {{ provider: publik }}  in franco.yaml.\n")
+
+
+def cmd_publik(args):
+    """Set up (link) or show publik API, the pay-per-use brain provider."""
+    if args.publik_action == "link":
+        publik_link(lambda q: input(f"  {q} [y/N] ").strip().lower() in ("y", "yes"))
+    else:
+        _print_publik_card()
+
+
 def cmd_sending(args):
     """Pause/resume the sending kill switch."""
     from franco.state import StateManager
@@ -1053,6 +1118,12 @@ def cmd_sending(args):
 
 
 def main():
+    # publik's built-app check: print one line and exit before anything else.
+    if os.environ.get("PUBLIK_SELF_TEST"):
+        from franco.publik import self_test
+        print(self_test())
+        sys.exit(0)
+
     from franco.paths import PROJECT_ROOT
     project_root = str(PROJECT_ROOT)
 
@@ -1092,7 +1163,7 @@ def main():
         help="Max pages to crawl (default: 100)",
     )
     sub.add_argument(
-        "--provider", choices=["claude", "codex"], default=None,
+        "--provider", choices=["claude", "codex", "publik"], default=None,
         help="Subscription to think with (default: the one in your config, else claude)",
     )
     sub.add_argument("--model", default=None, help="Model for this provider (default: provider default)")
@@ -1225,6 +1296,12 @@ def main():
     sub.set_defaults(func=cmd_preview)
 
     sub = subparsers.add_parser(
+        "publik", help="publik API, the pay-per-use brain provider: link / status")
+    sub.add_argument("publik_action", nargs="?", default="status",
+                     choices=["link", "status"])
+    sub.set_defaults(func=cmd_publik)
+
+    sub = subparsers.add_parser(
         "autopilot", help="Send without review: on / off / default / status")
     sub.add_argument("autopilot_action", nargs="?", default="status",
                      choices=["on", "off", "default", "status"])
@@ -1238,9 +1315,33 @@ def main():
     sub.set_defaults(func=cmd_sending)
 
     # franco usage
+    sub = subparsers.add_parser("research", help="Native research plan/build/get/promote and owner review")
+    sub.add_argument("research_args", nargs=argparse.REMAINDER)
+    def research_command(args):
+        from franco.leads.cli import main as research_main
+        research_main(args.research_args)
+    sub.set_defaults(func=research_command)
+
+    sub = subparsers.add_parser("axi-synthetic", help="Serve native reads using isolated synthetic records only")
+    sub.add_argument("--db", required=True)
+    sub.add_argument("--port", type=int, default=8764)
+    def serve_axi_fixture(args):
+        if not 1024 <= args.port <= 65535: raise ValueError("Invalid loopback port")
+        from franco.coordination.synthetic import serve
+        serve(args)
+    sub.set_defaults(func=serve_axi_fixture)
+
     sub = subparsers.add_parser("usage", help="Show brain usage and quota (Claude or Codex)")
     sub.add_argument("--days", type=int, default=30, help="Breakdown window (default: 30)")
     sub.set_defaults(func=cmd_usage)
+
+    for operation_group in ['agent','account','tasks','dispatch']:
+        operations_parser=subparsers.add_parser(operation_group,help='Scoped native '+operation_group+' operations')
+        operations_parser.add_argument('operations_args',nargs=argparse.REMAINDER)
+        def operations_command(args):
+            from franco.operations.cli import main as operations_main
+            operations_main([args.command,*args.operations_args])
+        operations_parser.set_defaults(func=operations_command)
 
     args = parser.parse_args()
     args._project_root = project_root

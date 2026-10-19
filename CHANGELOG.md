@@ -7,6 +7,36 @@ minor versions can still change behaviour.
 
 ## [Unreleased]
 
+- Compose resumable native lead-list research, common Scout/import intake and explicit non-executable promotion; require separate owner campaign enrollment.
+- Commit generated Writer sequences atomically instead of attempting an empty draft campaign; retain approval, footer, suppression and preview checks.
+
+- Add retained company-news evidence and pure grounded research opener artifacts; preserve the existing Writer prompt/parser through a tested compatibility seam.
+
+- Add fake-wire baseline gateway mappings and per-request discovery receipts; retain catch-all/unknown coverage and deny unsupported structured filters.
+
+- Add durable gateway child intents and rebuildable research receipt projections; retain uncertain native holds and use no second provider-money ledger.
+
+- Add owner transactions, scoped native reads/events, account epochs and reservations,
+  common Writer admission, and separate research promotion/campaign enrollment.
+- Add research domain1.0 contracts/storage and deterministic company qualification;
+  optional judges use bounded fake X-011 calls only. Build execution remains planned.
+- Preserve released migrations1–13; append14–18 with checksum/history validation.
+
+
+- Add opt-in native coordination storage and serialized, checksummed migrations;
+  preserve released history, provider configuration and existing queued content.
+
+
+### Added
+
+- **publik API as a third brain provider** (`brain.provider: publik`), for people with neither a Claude nor a ChatGPT plan: paid per use from a publik balance, opt-in, and never a fallback.
+  - `franco publik link` shows publik's terms and sets the computer up only after a yes; `franco publik` shows the balance. `franco setup` offers it too.
+  - Tier models only: `publik-fast`, `publik-balanced` (default), `publik-smart`.
+  - Out of balance (402), Franco pauses and shows publik's message with one top-up link in the log, `franco status` and the dashboard, whose Usage tab shows the balance and a **Sign in with publik** button.
+  - Calls are recorded per provider with publik's real charge. The per-computer key lives in publik's credential file (0600) and is never printed.
+  - Franco is listed at https://publikhq.com/franco. `franco/publik-app-token.txt`, publik's app token, ships in the package; it is public by design.
+  - `PUBLIK_SELF_TEST=1 franco` prints one self-test line and exits.
+
 ## [0.5.1] — 2026-10-17
 
 ### Security
@@ -313,3 +343,26 @@ a paid third-party platform to send at all. Both are fixed.
 
 Initial release: the heartbeat loop, five sub-agents, the skills library, the
 website trainer, Instantly-based sending, and the first dashboard.
+
+Research interfaces (F-021): native typed client and `franco research` CLI, separate scoped owner review/decision listener and expiring CSV/JSON resource exports are available. Gateway costs remain receipt projections; model money/Adam/full F-013 dashboard are explicitly unavailable. See `docs/LEAD_RESEARCH.md`.
+
+Research conformance (F-022): `python -m franco.leads.demo` exercises separate authenticated fake services, lost admission acknowledgment, both restarts, all four native capabilities and standalone CLI/export consistency. Deterministic faults preserve uncertain exposure and research-only admission. See `docs/LEAD_RESEARCH_RECOVERY.md`, `docs/LEAD_RESEARCH_PILOT.md` and frozen `evals/lead_research/cohort.json`. Live accounts/terms/prices/pilot remain unverified or not run.
+
+Native dispatch development (F005): native Sender delegates final current-state/quota/account checks and provider I/O to the owner-local shared AXI action boundary. Legacy approved projections require exact authority; unknown attempts remain pinned. See docs/DISPATCH.md. No live validation.
+
+Checkpoint10 native mail: exact operator/campaign-policy approvals, typed uncertain outcomes/reconciliation, required durable inbox coverage and transactional reply safety/drafts now use the shared owner runtime. See docs/DISPATCH.md and docs/INBOUND.md. Live Gmail/SMTP/account access and old Sender credential cutover remain unverified; research_only records remain excluded.
+
+Checkpoint11 F007: optional server-configured trusted approval/attempt source enables native action permits and verified receipt ingestion; exact own-reservation recovery, independent stops and unknown pins remain enforced. See docs/COORDINATION.md. Synthetic only; coordinated introduction execution is still gated on C006/A010.
+
+Checkpoint11 A010: explicitly configured native owner execution uses exact operator approval, Franco permits, shared durable attempts and evidence-only restart reconciliation. Outcomes remain attributed; accepted-message reply correlation preserves independent account stops. Default execution remains disabled; synthetic/fake-only validation. See docs/COORDINATION.md and docs/INBOUND.md.
+
+Checkpoint11 F012: optional selected-account warm workflow over native tasks, exact owner review and durable child references; heartbeat retained. F021 handoff is opt-in and requires separate enrollment. See docs/WARM_WORKFLOWS.md. Synthetic/fake-only validation; full operations review remains F013.
+
+- F013: scoped native operations, JSON CLI groups, exact-origin optional owner
+  dashboard integration, and current hold/attempt/evidence/recovery projection.
+  Existing AXI wire/migrations and default Brain retained.
+
+- F014: explicit rollout stages and native no-send shadow observations, selected
+  executor cutover inventory, external monotone dispatch fence integration for
+  coordinated and ordinary sends, fake credential retirement rehearsal and
+  compatible rollback/recovery runbooks. No live credential access performed.

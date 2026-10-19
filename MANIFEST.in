@@ -4,4 +4,5 @@ recursive-include prompts *.md
 recursive-include skills *.md
 exclude skills/product_knowledge.md skills/competitive_intel.md
 recursive-include franco/web *
+include franco/publik-app-token.txt
 global-exclude __pycache__ *.py[cod] .DS_Store

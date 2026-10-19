@@ -1,0 +1,33 @@
+{
+  "status": "retrieved",
+  "observed_at": "2026-10-18T12:00:00Z",
+  "company_id": "account",
+  "context": {
+    "status": "retrieved",
+    "observed_at": "2026-10-18T12:00:00Z",
+    "company_id": "company_demo",
+    "selected_targets": [],
+    "context_status": "clear",
+    "context_version": "version_1",
+    "valid_until": "2026-10-18T13:00:00Z",
+    "reasons": [],
+    "coverage": {
+      "completeness": "complete",
+      "observed_at": "2026-10-18T12:00:00Z",
+      "requested_from": null,
+      "requested_to": null,
+      "available_from": null,
+      "available_to": null,
+      "limitations": [],
+      "gaps": []
+    },
+    "reservation": null,
+    "blocking_attempts": [],
+    "send_authorized": false
+  },
+  "hold_owner": null,
+  "actions": [],
+  "workflows": [],
+  "pending_decision": null,
+  "next_action": "refresh_context"
+}

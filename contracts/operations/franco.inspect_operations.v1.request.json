@@ -1,0 +1,19 @@
+{
+  "version": "axi.task.v1",
+  "request_id": "inspect",
+  "idempotency_key": "inspect",
+  "capability": "franco.inspect_operations.v1",
+  "purpose": "gtm.warm_path",
+  "input": {
+    "company_id": "account"
+  },
+  "deadline_at": "2027-01-01T00:00:00Z",
+  "budget": {
+    "max_child_calls": 0,
+    "max_depth": 0,
+    "max_external_actions": 0,
+    "max_model_calls": 0,
+    "max_input_tokens": 0,
+    "max_output_tokens": 0
+  }
+}

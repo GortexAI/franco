@@ -1,0 +1,53 @@
+{
+  "expected": "invalid_request",
+  "input": {
+    "authorization_id": "research-auth",
+    "connections": [
+      {
+        "account_id": "account-a",
+        "connection_id": "connection",
+        "provider": "fixture",
+        "revision": 1
+      }
+    ],
+    "disclosure_fields": [
+      "query",
+      "identity",
+      "company"
+    ],
+    "expected_revision": 0,
+    "icp": {
+      "criteria": [
+        {
+          "field": "industry",
+          "maximum": null,
+          "minimum": null,
+          "operator": "one_of",
+          "required": true,
+          "values": [
+            "software"
+          ]
+        },
+        {
+          "field": "employee_count",
+          "maximum": 200,
+          "minimum": 10,
+          "operator": "range",
+          "required": true,
+          "values": []
+        }
+      ],
+      "icp_id": "synthetic-icp",
+      "revision": 1
+    },
+    "inputs": {
+      "query": "synthetic"
+    },
+    "list_id": "list-a",
+    "max_calls": 2,
+    "operations": [
+      "fixture.company_search"
+    ],
+    "owner_id": "forged-owner"
+  }
+}

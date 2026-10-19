@@ -1,0 +1,7 @@
+{
+  "status": "started",
+  "workflow_id": "workflow",
+  "root_task_id": "root",
+  "phase": "path_search",
+  "waiting_reason": null
+}

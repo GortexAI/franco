@@ -1,0 +1,73 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "admission": {
+      "const": "research_only",
+      "default": "research_only",
+      "title": "Admission",
+      "type": "string"
+    },
+    "artifact_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Artifact Id",
+      "type": "string"
+    },
+    "body": {
+      "maxLength": 4000,
+      "title": "Body",
+      "type": "string"
+    },
+    "candidate_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "evidence_digests": {
+      "items": {
+        "pattern": "^sha256:[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Evidence Digests",
+      "type": "array"
+    },
+    "expires_at": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Expires At",
+      "type": "string"
+    },
+    "observed_at": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Observed At",
+      "type": "string"
+    },
+    "prompt_revision": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Prompt Revision",
+      "type": "string"
+    },
+    "revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "artifact_id",
+    "revision",
+    "candidate_id",
+    "body",
+    "evidence_digests",
+    "prompt_revision",
+    "observed_at",
+    "expires_at"
+  ],
+  "title": "OpenerDraft",
+  "type": "object"
+}

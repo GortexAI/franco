@@ -122,6 +122,16 @@ class Handler:
         self.skills = ""
 
     @property
+    def provider(self):return self._inbound_provider
+    @provider.setter
+    def provider(self,value):
+        self._inbound_provider=value
+        if value is not None:
+            value.config=self.config
+            self.state._dispatch_config=self.config
+            self.state._dispatch_provider_name=value.name
+
+    @property
     def is_native(self) -> bool:
         return (
             self.config.channels.email.provider in NATIVE_PROVIDERS
@@ -445,60 +455,37 @@ class Handler:
     # ── Native provider path (Gmail / SMTP) ──
 
     async def _run_native(self) -> bool:
-        """Poll the mailbox, split bounces from human replies, handle both.
-        Returns True only if the mailbox was read and every message handled."""
-        if not self.provider.is_configured():
-            logger.debug(
-                f"Handler: provider '{self.provider.name}' not configured yet."
-            )
-            return True  # nothing to read; the sender can't send through it either
-
-        try:
-            inbound = await self.provider.get_replies()
-        except Exception as e:
-            logger.error(f"Handler: fetching replies failed: {e}")
-            return False
-
-        handled = 0
-        complete = True
-        for msg in inbound:
-            dedup_key = msg.provider_id or msg.message_id
-            if not dedup_key or await self.state.is_reply_processed(dedup_key):
-                continue
-            consumed = True
+        from franco.inbox import Inbox
+        from franco.integrations.mail_provider import mailbox_id,InboundBatch
+        inbox=Inbox(self.state,self.provider.name,mailbox_id(self.provider.name,self.config.persona.email))
+        await inbox.initialize();cursor=await inbox.cursor()
+        try:batch=await self.provider.get_inbound(cursor=cursor)
+        except Exception:batch=InboundBatch(self.provider.name,inbox.account,previous_cursor=cursor,cursor=cursor,errors=['mailbox_read_failed'])
+        await inbox.ingest(batch)
+        from franco.replies import ReplyProcessor
+        processor=ReplyProcessor(self,inbox)
+        # Route deterministic safety for the whole durable batch before any model.
+        for event_id,msg in await inbox.pending():
+            token=await inbox.claim(event_id)
+            if token is None:continue
             try:
-                if msg.is_bounce:
-                    await self._handle_bounce(msg)
-                elif msg.body.strip() or msg.subject.strip():
-                    await self._process_reply(
-                        msg.from_email,
-                        msg.body.strip(),
-                        reply_uuid="",
-                        reply_meta={
-                            "thread_ref": msg.thread_ref,
-                            "message_id": msg.message_id,
-                            "subject": msg.subject,
-                            "headers": msg.headers,
-                        },
-                    )
-                handled += 1
-            except BrainUnavailable as e:
-                consumed = False
-                complete = False
-                logger.error(f"Handler: stopping; replies are left for later ({e}).")
-                break
-            except Exception as e:
-                logger.error(f"Handler: error processing {msg.from_email}: {e}")
-                complete = False
-            finally:
-                if consumed:
-                    await self.state.mark_reply_processed(dedup_key)
-
-        if handled:
-            logger.info(f"Handler: processed {handled} inbound message(s).")
-        else:
-            logger.info("Handler: no new replies.")
-        return complete
+                if msg.is_bounce:await processor.bounce(event_id,token,msg)
+                else:
+                    await processor.observe_only(event_id,token,msg)
+                    await inbox.acknowledge(event_id,token,success=False,error='safety_routed')
+            except Exception:
+                await inbox.acknowledge(event_id,token,success=False,error='safety_routing_failed')
+                return False
+        for event_id,msg in await inbox.pending():
+            token=await inbox.claim(event_id)
+            if token is None:continue
+            try:
+                await processor.process(event_id,token,msg)
+            except Exception as error:
+                await inbox.acknowledge(event_id,token,success=False,error=type(error).__name__)
+                logger.error('Handler: durable inbound processing remains pending (%s).',type(error).__name__)
+                if isinstance(error,BrainUnavailable):break
+        return await inbox.complete()
 
     async def _match_bounce(self, msg) -> tuple[dict | None, str, str]:
         """The sent email a delivery report is about, how it was matched

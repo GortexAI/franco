@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 from dotenv import load_dotenv
-from pydantic import BaseModel, ValidationError, field_validator, model_validator
+from pydantic import Field, StrictBool, BaseModel, ValidationError, field_validator, model_validator
 
 from franco.paths import PROJECT_ROOT
 
@@ -153,7 +153,7 @@ class UsageConfig(BaseModel):
         return v
 
 
-BRAIN_PROVIDERS = ("claude", "codex")
+BRAIN_PROVIDERS = ("claude", "codex", "publik")
 CODEX_REASONING_EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
 
 # Model names are passed to a CLI, so they must look like a model name and
@@ -165,7 +165,9 @@ class BrainConfig(BaseModel):
     """Which subscription Franco thinks with.
 
     ``claude`` (default) runs Claude Code headless on your Claude plan.
-    ``codex`` runs Codex on your ChatGPT plan. There is never an automatic
+    ``codex`` runs Codex on your ChatGPT plan. ``publik`` uses publik API,
+    paid per use from a publik balance (tier models only: publik-fast,
+    publik-balanced, publik-smart). There is never an automatic
     fallback between them, and an explicit ``model`` only affects Franco —
     your own Claude Code / Codex settings are never read or changed.
     """
@@ -203,6 +205,18 @@ class BrainConfig(BaseModel):
                 f"Use one of: {', '.join(CODEX_REASONING_EFFORTS)}."
             )
         return v
+
+    @model_validator(mode="after")
+    def _publik_tier_model(self):
+        # publik takes tier names only, never a vendor model name.
+        if self.provider == "publik" and self.model:
+            from franco.publik import MODELS
+            if self.model not in MODELS.values():
+                raise ValueError(
+                    f"'{self.model}' is not a publik model. "
+                    f"Use one of: {', '.join(MODELS.values())} (or leave it blank)."
+                )
+        return self
 
 
 class CampaignStepConfig(BaseModel):
@@ -417,7 +431,15 @@ class ComplianceConfig(BaseModel):
     opt_out_ack: str = "Understood. I have recorded the request to stop."
 
 
+class QualificationConfig(BaseModel):
+    """Optional judgment stays disabled; live authority requires F-016."""
+    judge_enabled: StrictBool = False
+    max_input_tokens: int = Field(default=6000, ge=1, le=100000)
+    max_output_tokens: int = Field(default=300, ge=1, le=10000)
+
+
 class FrancoConfig(BaseModel):
+    qualification: QualificationConfig = Field(default_factory=QualificationConfig)
     persona: PersonaConfig
     product: ProductConfig
     icp: ICPConfig

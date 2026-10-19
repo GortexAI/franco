@@ -1,0 +1,49 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "const": "started",
+      "title": "Status",
+      "type": "string"
+    },
+    "workflow_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Workflow Id",
+      "type": "string"
+    },
+    "root_task_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Root Task Id",
+      "type": "string"
+    },
+    "phase": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Phase",
+      "type": "string"
+    },
+    "waiting_reason": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Waiting Reason"
+    }
+  },
+  "required": [
+    "status",
+    "workflow_id",
+    "root_task_id",
+    "phase",
+    "waiting_reason"
+  ],
+  "title": "Started",
+  "type": "object"
+}
