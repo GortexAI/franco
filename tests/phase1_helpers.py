@@ -54,7 +54,7 @@ def make_config(**over) -> FrancoConfig:
 
 class RecordingProvider(MailProvider):
     """Accepts the ``headers`` kwarg and records everything it sends."""
-    name = "fake"
+    name = "smtp"
 
     def __init__(self):
         self.sent = []
@@ -68,6 +68,11 @@ class RecordingProvider(MailProvider):
         self.sent.append({"to": to_email, "subject": subject, "body": body,
                           "headers": headers, "in_reply_to": in_reply_to})
         return SendResult(ok=True, message_id=f"<m{len(self.sent)}@x>", thread_ref="t1")
+
+    async def get_inbound(self,cursor=None,limit=50):
+        from franco.integrations.mail_provider import InboundBatch,mailbox_id
+        messages=await self.get_replies(limit=limit)
+        return InboundBatch(self.name,mailbox_id(self.name,self.config.persona.email),messages,previous_cursor=cursor,cursor=None,completeness='complete',coverage={'fixture':'synthetic complete mailbox'})
 
     async def get_replies(self, limit=50):
         return self.inbound
@@ -101,11 +106,24 @@ def make_sender(state, config, provider=None):
     sender = Sender(brain=None, state=state, config=config, env=EnvConfig())
     sender.provider = provider or RecordingProvider()
     sender.send_pacing = False
+    original_drain=sender._drain_due
+    async def fixture_drain():
+        from franco.inbox import Inbox
+        from franco.integrations.mail_provider import mailbox_id
+        from franco.dispatch import Dispatch
+        box=Inbox(state,sender.provider.name,mailbox_id(sender.provider.name,sender.config.persona.email))
+        await box.ingest(await sender.provider.get_inbound(cursor=await box.cursor()))
+        exact=Dispatch(state,sender.config,sender.provider)
+        for row in await state.get_outbox(status='approved'):
+            if row['kind'] in {'sequence','reply'}:await exact.approve(row['id'],row['revision'])
+        return await original_drain()
+    sender._drain_due=fixture_drain
     return sender
 
 
 def make_writer(state, config):
     from franco.agents.writer import Writer
+    state._dispatch_config=config;state._dispatch_provider_name='smtp'
     return Writer(brain=None, state=state, config=config, env=EnvConfig())
 
 
@@ -132,6 +150,17 @@ async def import_accounts(state, rows, campaigns=("M1",)):
     from franco.importer import import_accounts as _imp
     report = await _imp(state, rows, set(campaigns))
     assert not report.rejected, report.rejected
+    # These fixtures test the existing approved-copy desk AFTER a separate
+    # synthetic owner enrollment. Production import itself remains research-only.
+    from datetime import datetime,timezone
+    from gortex_axi.auth import Policy,Grant,Principal,Scope
+    from franco.coordination.admission import WriterAdmission,enroll
+    await WriterAdmission(state).initialize()
+    prospects=[await state.get_prospect_by_email(email) for email in report.imported]
+    grant=Grant('fixture-enroll',state.owner_id,'fixture-owner',{'franco.enroll_campaign.v1'},{'campaign.enrollment'},{'local_write'},Scope(accounts={p.company_id for p in prospects}),datetime(2099,1,1,tzinfo=timezone.utc),{'max_child_calls':0,'max_depth':0,'max_external_actions':0,'max_model_calls':0,'max_input_tokens':0,'max_output_tokens':0},caller_classes={'owner'})
+    owner=Principal(state.owner_id,'fixture-owner',grant.grant_id,1,'owner','control')
+    for prospect in prospects:
+        if prospect.campaign_admission=='research_only':await enroll(state,Policy([grant]),owner,prospect.id,expected_origin=prospect.research_origin)
     return report
 
 

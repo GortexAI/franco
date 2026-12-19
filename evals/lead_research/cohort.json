@@ -1,0 +1,15 @@
+{
+  "version": "franco.research.cohort1",
+  "icp": {"industry": "software", "employee_count": [10,200]},
+  "companies": [
+    {"id":"account-a","industry":"software","employee_count":30,"label":"fit"},
+    {"id":"account-b","industry":"retail","employee_count":30,"label":"rejected"},
+    {"id":"account-c","industry":"software","employee_count":null,"label":"unknown"}
+  ],
+  "people": [
+    {"email":"valid@a.example.com","role":"Researcher","verifier_status":"valid","label":"verified"},
+    {"email":"risky@a.example.com","role":"Researcher","verifier_status":"catch_all","label":"risky"}
+  ],
+  "news": {"raw_serp":"ambiguous stale snippet; insufficient","retained_article":"independently owner-observed company identity and supported claim"},
+  "limitations": "Synthetic labels only; employee count absent for one company. No strict firmographics from SERP. No production accuracy, conversion, entitlement or live-price claim."
+}

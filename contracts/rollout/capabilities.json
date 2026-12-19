@@ -1,0 +1,39 @@
+{
+  "capabilities": [
+    {
+      "name": "franco.shadow_account_decision.v1",
+      "summary": "Record a shadow admission prediction without acquiring a reservation or sending.",
+      "when_to_use": "Check account identity, active work, stops and source coverage.",
+      "effect": "local_write",
+      "allowed_caller_classes": [
+        "peer",
+        "owner"
+      ],
+      "implementation_status": "implemented",
+      "availability": "authorized",
+      "input_schema": "franco.shadow_account_decision.v1.input.schema.json",
+      "result_schema": "franco.shadow_account_decision.v1.result.schema.json",
+      "preconditions": [
+        "Explicit shadow stage and current selected-account grant."
+      ],
+      "errors": [
+        "scope_denied",
+        "invalid_request",
+        "idempotency_conflict",
+        "context_changed",
+        "dependency_unavailable"
+      ],
+      "completion_means": "A shadow prediction and observed activity were recorded; no reservation or external action.",
+      "does_not_imply": [
+        "Account ownership, proposal approval, sending, delivery or a business outcome."
+      ],
+      "implementation_tasks": [
+        "F-014"
+      ],
+      "examples": {
+        "request": "franco.shadow_account_decision.v1.request.json",
+        "result": "franco.shadow_account_decision.v1.result.json"
+      }
+    }
+  ]
+}

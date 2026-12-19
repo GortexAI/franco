@@ -27,7 +27,7 @@ pytestmark = pytest.mark.skipif(sys.platform == "win32",
                                 reason="the Codex provider isn't supported on Windows")
 import franco.main as main_mod
 from franco.config import EnvConfig, FrancoConfig
-from franco.integrations.mail_provider import InboundMessage
+from franco.integrations.mail_provider import InboundMessage,mailbox_id
 from franco.models.conversation import Conversation, Message
 from franco.state import StateManager
 from tests.test_codex import _write_login
@@ -134,6 +134,7 @@ class Harness:
         if model:
             brain["model"] = model
         self.config = FrancoConfig(**BASE, brain=brain)
+        self.state._dispatch_config=self.config;self.state._dispatch_provider_name="smtp"
 
     async def run_cycles(self, n=1, between=None):
         """Run one heartbeat (one Franco process) for ``n`` cycles.
@@ -196,11 +197,14 @@ def _reply(body, provider_id="in-1", email="jane@acme.com"):
 
 async def _approved_item(state, email="bob@beta.com"):
     pid = await seed_prospect(state, email=email, status="contacted")
-    return await state.add_outbox_item(
+    item=await state.add_outbox_item(
         prospect_id=pid, to_email=email, subject="following up",
-        body="Hi Bob, any thoughts on this?", send_at=_now_iso(), status="approved",
+        body="Hi Bob, any thoughts on this?", send_at=_now_iso(), status="pending_review",
         campaign_id="c-1", step=2,
     )
+
+    await state.approve_outbox(item)
+    return item
 
 
 # ── healthy operation ──
@@ -221,7 +225,7 @@ async def test_reply_is_classified_answered_for_review_and_never_reprocessed(fra
     assert len(replies) == 1 and replies[0]["kind"] == "reply"
     assert replies[0]["body"].startswith("Happy to help")
     assert franco.mail.sent == []  # approval required: nothing leaves
-    assert await franco.state.is_reply_processed("in-1")
+    assert await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
     # Exactly two model calls (classify + draft), counted once, on Codex only.
     assert franco.count("cmd", "app-server") >= 2
     assert sum(1 for e in franco.entries() if "prompt_chars" in e) == 2
@@ -271,7 +275,7 @@ async def test_expired_login_pauses_everything_and_recovers_after_renewal(franco
     await franco.run_cycles(2)
     # Paused before any agent ran: no reply consumed, no email sent, no
     # runtime started, and the reason is recorded for `franco status`.
-    assert not await franco.state.is_reply_processed("in-1")
+    assert not await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
     assert franco.mail.sent == []
     assert franco.count("cmd", "app-server") == 0
     status = await franco.status()
@@ -282,7 +286,7 @@ async def test_expired_login_pauses_everything_and_recovers_after_renewal(franco
     _write_login(franco.native)  # the operator runs `codex login`
     renewed = auth.read_bytes()
     await franco.run_cycles(1)
-    assert await franco.state.is_reply_processed("in-1")
+    assert await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
     assert [m["to"] for m in franco.mail.sent] == ["bob@beta.com"]
     assert (await franco.status())["status"] == "ok"
     assert renewed != before and auth.read_bytes() == renewed  # Franco never wrote it
@@ -297,7 +301,7 @@ async def test_renewed_login_is_picked_up_without_a_restart(franco):
     seen = {}
 
     async def still_paused():
-        seen["processed"] = await franco.state.is_reply_processed("in-1")
+        seen["processed"] = await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
         seen["launched"] = franco.count("cmd", "app-server")
 
     def renew():
@@ -305,7 +309,7 @@ async def test_renewed_login_is_picked_up_without_a_restart(franco):
 
     await franco.run_cycles(3, between={1: still_paused, 2: renew})
     assert seen == {"processed": False, "launched": 0}
-    assert await franco.state.is_reply_processed("in-1")
+    assert await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
     assert (await franco.status())["status"] == "ok"
 
 
@@ -328,8 +332,8 @@ async def test_isolation_failure_mid_cycle_leaves_the_reply_for_later(franco, mo
         monkeypatch.setattr(brain_mod, "PROVIDER_RECHECK_SECONDS", 0)
 
     async def check_paused():
-        assert not await franco.state.is_reply_processed("in-1")
-        assert not await franco.state.is_reply_processed("in-2")
+        assert not await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
+        assert not await franco.state.is_reply_processed("in-2",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
         convo = await franco.state.get_conversation(convo_id)
         assert convo.status == "open" and len(convo.thread) == 1  # not escalated
         assert await franco.state.get_outbox() == []
@@ -341,8 +345,8 @@ async def test_isolation_failure_mid_cycle_leaves_the_reply_for_later(franco, mo
     # Cycle 2 stayed paused without starting a runtime.
     assert seen["launched_after_second"] == seen["launched"]
     # Cycle 3 resumed and handled both replies exactly once.
-    assert await franco.state.is_reply_processed("in-1")
-    assert await franco.state.is_reply_processed("in-2")
+    assert await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
+    assert await franco.state.is_reply_processed("in-2",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
     assert (await franco.status())["status"] == "ok"
 
 
@@ -355,7 +359,7 @@ async def test_rejected_model_pauses_with_an_actionable_reason(monkeypatch, tmp_
     await franco.run_cycles(1)
     status = await franco.status()
     assert status["status"] == "paused" and "gpt-5.5" in status["reason"]
-    assert not await franco.state.is_reply_processed("in-1")
+    assert not await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
     assert sum(1 for e in franco.entries() if "prompt_chars" in e) == 0
 
 
@@ -374,7 +378,7 @@ async def test_usage_limit_stops_calls_and_closes_the_budget(franco):
     assert turns["first"] == 1  # one refused turn, not one per reply or retry
     # The next cycles in the same process keep the budget gate closed.
     assert sum(1 for e in franco.entries() if e.get("method") == "turn/start") == 1
-    assert not await franco.state.is_reply_processed("in-1")
+    assert not await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
 
 
 @pytest.mark.asyncio
@@ -394,12 +398,12 @@ async def test_transient_failure_skips_a_cycle_then_recovers(franco):
     franco.mail.inbound = [_reply("Could you share pricing details?")]
     franco.scenario = "crash"  # the CLI dies mid-protocol
     await franco.run_cycles(1)
-    assert not await franco.state.is_reply_processed("in-1")
+    assert not await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
     assert (await franco.status()) == {}  # transient: not recorded as paused
 
     franco.scenario = "smart"
     await franco.run_cycles(1)
-    assert await franco.state.is_reply_processed("in-1")
+    assert await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
     assert len(await franco.state.get_outbox(status="pending_review")) == 1
 
 
@@ -443,7 +447,7 @@ async def test_pre_codex_database_migrates_and_runs_on_codex(monkeypatch, tmp_pa
     _, convo_id = await _open_thread(franco.state)
     franco.mail.inbound = [_reply("Could you share pricing details?")]
     await franco.run_cycles(1)
-    assert await franco.state.is_reply_processed("in-1")
+    assert await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
     rows = {r["provider"]: r["calls"] for r in await franco.state.usage_by_provider(days=36500)}
     assert rows == {"claude": 1, "codex": 2}
 
@@ -566,7 +570,7 @@ async def test_outage_while_drafting_the_reply_loses_nothing_and_duplicates_noth
 
     async def after_outage():
         convo = await franco.state.get_conversation(convo_id)
-        seen.update(processed=await franco.state.is_reply_processed("in-1"),
+        seen.update(processed=await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email)),
                     thread=[m.sender for m in convo.thread], stage=convo.stage,
                     status=convo.status, outbox=len(await franco.state.get_outbox()),
                     brain=(await franco.status()).get("kind"))
@@ -580,7 +584,7 @@ async def test_outage_while_drafting_the_reply_loses_nothing_and_duplicates_noth
     assert convo.stage == "engaged" and convo.intent == "interested"
     replies = await franco.state.get_outbox(status="pending_review")
     assert len(replies) == 1 and replies[0]["kind"] == "reply"
-    assert await franco.state.is_reply_processed("in-1")
+    assert await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
     assert (await franco.status())["status"] == "ok"
 
 
@@ -643,7 +647,7 @@ async def test_rejected_model_never_sends_queued_mail(monkeypatch, tmp_path):
     status = await franco.status()
     assert status["status"] == "paused" and status["kind"] == "isolation"
     assert "gpt-5.5" in status["reason"]
-    assert not await franco.state.is_reply_processed("in-1")
+    assert not await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
     assert not [e for e in franco.entries() if "prompt_chars" in e]
     # Caught by the heartbeat preflight, before any agent ran: the mailbox
     # wasn't even read (the prospect isn't marked as having replied).
@@ -662,13 +666,13 @@ async def test_outage_during_the_handler_holds_queued_sends_until_recovery(franc
 
     async def after_outage():
         seen["sent"] = list(franco.mail.sent)
-        seen["processed"] = await franco.state.is_reply_processed("in-1")
+        seen["processed"] = await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
         franco.recover()
 
     await franco.run_cycles(3, between={1: after_outage})
     assert seen == {"sent": [], "processed": False}
     assert [m["to"] for m in franco.mail.sent] == ["bob@beta.com"]  # once, after recovery
-    assert await franco.state.is_reply_processed("in-1")
+    assert await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
 
 
 @pytest.mark.asyncio
@@ -686,7 +690,7 @@ async def test_a_reply_cancels_its_due_follow_up_before_the_send_phase(franco):
     assert franco.mail.sent == []
     assert len(await franco.state.get_outbox(status="cancelled")) == 1
     assert len(await franco.state.get_outbox(status="pending_review")) == 1  # Franco's answer
-    assert await franco.state.is_reply_processed("in-1")
+    assert await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
 
 
 # ── status truthfulness ──
@@ -709,7 +713,7 @@ async def test_usage_limit_pause_is_recorded_survives_restart_and_clears(franco,
     await franco.run_cycles(1)
     assert sum(1 for e in franco.entries() if e.get("method") == "turn/start") == turns
     assert (await franco.status())["kind"] == "usage_limit"
-    assert not await franco.state.is_reply_processed("in-1")
+    assert not await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
 
     # The pause runs out: recorded as recovered, and the reply is handled.
     stored = await franco.status()
@@ -717,7 +721,7 @@ async def test_usage_limit_pause_is_recorded_survives_restart_and_clears(franco,
     await franco.state.set_setting(brain_mod.BRAIN_STATUS_KEY, json.dumps(stored))
     await franco.run_cycles(1)
     assert (await franco.status())["status"] == "ok"
-    assert await franco.state.is_reply_processed("in-1")
+    assert await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
 
 
 @pytest.mark.asyncio
@@ -737,7 +741,7 @@ async def test_usage_limit_pause_expiry_is_recorded_in_process(franco, monkeypat
     await franco.run_cycles(2, between={1: after_limit})
     assert seen["kind"] == "usage_limit"
     assert (await franco.status())["status"] == "ok"
-    assert await franco.state.is_reply_processed("in-1")
+    assert await franco.state.is_reply_processed("in-1",provider="smtp",account_id=mailbox_id("smtp",franco.config.persona.email))
 
 
 # ── sending waits for a completed mailbox phase (both providers) ──
@@ -800,16 +804,15 @@ async def test_a_message_that_fails_to_process_holds_that_cycles_sends(franco, m
     await _open_thread(franco.state)
     await _approved_item(franco.state)
     franco.mail.inbound = [_reply("Could you share pricing details?")]
-    real_update = franco.state.update_conversation
     calls = {"n": 0}
 
-    async def flaky_update(*a, **k):
+    async def flaky_commit(self, db):
         calls["n"] += 1
         if calls["n"] == 1:
-            raise RuntimeError("synthetic database hiccup")
-        return await real_update(*a, **k)
+            raise RuntimeError("synthetic database hiccup before atomic reply commit")
 
-    franco.state.update_conversation = flaky_update
+    from franco.agents.handler import Handler
+    monkeypatch.setattr(Handler, "before_reply_commit", flaky_commit, raising=False)
     seen = {}
 
     def after_first():

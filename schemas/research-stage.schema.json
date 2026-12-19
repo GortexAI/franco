@@ -1,0 +1,152 @@
+{
+  "$defs": {
+    "GatewayReference": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Action Id",
+          "type": "string"
+        },
+        "attempt_ref": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Attempt Ref"
+        },
+        "certainty": {
+          "enum": [
+            "unknown",
+            "no_effect",
+            "accepted",
+            "settled"
+          ],
+          "title": "Certainty",
+          "type": "string"
+        },
+        "cost_projection": {
+          "enum": [
+            "unknown",
+            "pending",
+            "settled"
+          ],
+          "title": "Cost Projection",
+          "type": "string"
+        },
+        "plan_ref": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Plan Ref",
+          "type": "string"
+        },
+        "receipt_ref": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Receipt Ref"
+        }
+      },
+      "required": [
+        "action_id",
+        "plan_ref",
+        "attempt_ref",
+        "receipt_ref",
+        "certainty",
+        "cost_projection"
+      ],
+      "title": "GatewayReference",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact_ids": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Artifact Ids",
+      "type": "array"
+    },
+    "gateway_actions": {
+      "items": {
+        "$ref": "#/$defs/GatewayReference"
+      },
+      "maxItems": 100,
+      "title": "Gateway Actions",
+      "type": "array"
+    },
+    "reasons": {
+      "items": {
+        "maxLength": 2000,
+        "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Reasons",
+      "type": "array"
+    },
+    "revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "stage": {
+      "enum": [
+        "company_search",
+        "qualification",
+        "role",
+        "email",
+        "verification",
+        "news",
+        "opener"
+      ],
+      "title": "Stage",
+      "type": "string"
+    },
+    "stage_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Stage Id",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "pending",
+        "completed",
+        "unavailable",
+        "needs_review"
+      ],
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "stage_id",
+    "revision",
+    "stage",
+    "state",
+    "artifact_ids",
+    "gateway_actions",
+    "reasons"
+  ],
+  "title": "StageResult",
+  "type": "object"
+}

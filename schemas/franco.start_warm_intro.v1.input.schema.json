@@ -1,0 +1,37 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "company_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Company Id",
+      "type": "string"
+    },
+    "prospect_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Prospect Id",
+      "type": "string"
+    },
+    "mission_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Mission Id",
+      "type": "string"
+    },
+    "goal": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Goal",
+      "type": "string"
+    }
+  },
+  "required": [
+    "company_id",
+    "prospect_id",
+    "mission_id",
+    "goal"
+  ],
+  "title": "Selection",
+  "type": "object"
+}

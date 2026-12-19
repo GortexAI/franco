@@ -137,13 +137,16 @@ async def test_reimport_does_not_duplicate_the_observation(state):
 
 @pytest.mark.asyncio
 async def test_default_owner_and_verify_callback(state):
+    called=[]
     async def verify(email):
+        called.append(email)
         return "risky"
     await import_accounts(state, [account_row(1, owner="", email_status="")], CAMPAIGNS,
                           default_owner="Hemin", verify=verify)
     company = await state.get_company_by_domain("co1.com")
     assert company.owner == "Hemin"
-    assert (await state.get_prospect_by_email("dana1@co1.com")).email_status == "risky"
+    prospect=await state.get_prospect_by_email("dana1@co1.com")
+    assert prospect.email_status=='guess' and prospect.campaign_admission=='research_only' and called==[]
 
 
 # ── contacts ──

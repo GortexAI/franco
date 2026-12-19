@@ -104,8 +104,9 @@ def _ask_brain_config() -> BrainConfig:
     _print_franco("I think with an AI subscription you already pay for:")
     print("    claude — your Claude plan, via Claude Code (default)")
     print("    codex  — your ChatGPT plan, via the Codex CLI")
+    print("    publik — no subscription: publik API, paid per use from a balance")
     while True:
-        provider = _ask("Which one? (claude/codex)", default="claude").lower()
+        provider = _ask("Which one? (claude/codex/publik)", default="claude").lower()
         if provider == "codex":
             from franco.codex import CodexError, require_supported_platform
             try:
@@ -113,9 +114,9 @@ def _ask_brain_config() -> BrainConfig:
             except CodexError as e:
                 print(f"    ({e})")
                 continue
-        if provider in ("claude", "codex"):
+        if provider in ("claude", "codex", "publik"):
             break
-        print("    (type claude or codex)")
+        print("    (type claude, codex or publik)")
     if provider == "codex":
         from franco.codex import SUGGESTED_MODEL
         print(f"    {SUGGESTED_MODEL} is the Codex model Franco has verified as text-only")
@@ -123,6 +124,10 @@ def _ask_brain_config() -> BrainConfig:
     while True:
         if provider == "codex":
             model = _ask("Model", default=SUGGESTED_MODEL, required=False)
+        elif provider == "publik":
+            from franco.publik import DEFAULT_MODEL
+            model = _ask("Model (publik-fast, publik-balanced or publik-smart)",
+                         default=DEFAULT_MODEL, required=False)
         else:
             model = _ask("Model (leave blank for the default)", required=False)
         try:
@@ -203,6 +208,8 @@ class SetupWizard:
         self.brain_config = _ask_brain_config()
         if self.brain_config.provider == "codex":
             await self._check_codex()
+        elif self.brain_config.provider == "publik":
+            await self._check_publik()
         else:
             await self._check_claude()
 
@@ -231,6 +238,34 @@ class SetupWizard:
             _print_franco("Claude CLI is installed but headless mode isn't working.")
             _print_franco("Make sure you're logged in: run 'claude login'")
             print("\n         Also verify your Max subscription is active.")
+            if not _ask_yes_no("Continue anyway?", default=False):
+                raise SystemExit(1)
+        self._check_python_packages()
+
+    async def _check_publik(self):
+        from franco import publik
+        from franco.cli import publik_link
+
+        if publik.resolve():
+            print("\n  publik API... ✓ set up on this computer")
+        elif not publik_link(lambda q: _ask_yes_no(q, default=False)):
+            _print_franco("Without publik I need claude or codex. Re-run setup to pick one.")
+            raise SystemExit(1)
+
+        print("  Testing publik API...", end=" ", flush=True)
+        state = StateManager()
+        await state.init_db()
+        brain = Brain(state, self.brain_config)
+        if await _test_claude(brain):
+            print("✓ Working")
+        else:
+            print("✗ Failed")
+            from franco.brain import BRAIN_STATUS_KEY, active_brain_status
+            status = active_brain_status(await state.get_setting(BRAIN_STATUS_KEY), "publik")
+            if status.get("reason"):
+                _print_franco(status["reason"])
+            if status.get("top_up_url"):
+                print(f"         {status['top_up_url']}")
             if not _ask_yes_no("Continue anyway?", default=False):
                 raise SystemExit(1)
         self._check_python_packages()
@@ -670,10 +705,16 @@ class SetupWizard:
 """)
 
         # Show what's configured
+        provider = self.brain_config.provider
+        if provider == "publik":
+            from franco import publik
+            brain_check = ("publik API", bool(publik.resolve()))
+        elif provider == "codex":
+            brain_check = ("Codex CLI (ChatGPT plan)", _check_codex_cli())
+        else:
+            brain_check = ("Claude Code CLI", _check_claude_cli())
         checks = {
-            ("Codex CLI (ChatGPT plan)" if self.brain_config.provider == "codex"
-             else "Claude Code CLI"): (_check_codex_cli() if self.brain_config.provider == "codex"
-                                      else _check_claude_cli()),
+            brain_check[0]: brain_check[1],
             "Instantly API": bool(self.env_vars.get("INSTANTLY_API_KEY")),
             "LinkedIn": bool(self.env_vars.get("LINKEDIN_EMAIL")),
             "Cloudflare Crawl": bool(self.env_vars.get("CLOUDFLARE_ACCOUNT_ID")),

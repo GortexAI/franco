@@ -1,0 +1,6 @@
+{
+  "status": "observed",
+  "predicted_admission": false,
+  "actual_activity": "unknown",
+  "context_version": "context"
+}

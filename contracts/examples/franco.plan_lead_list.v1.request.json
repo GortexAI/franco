@@ -1,0 +1,65 @@
+{
+  "budget": {
+    "max_child_calls": 10,
+    "max_depth": 3,
+    "max_external_actions": 0,
+    "max_input_tokens": 0,
+    "max_model_calls": 0,
+    "max_output_tokens": 0
+  },
+  "capability": "franco.plan_lead_list.v1",
+  "deadline_at": "2099-01-01T00:00:00Z",
+  "idempotency_key": "synthetic-franco.plan_lead_list.v1",
+  "input": {
+    "authorization_id": "research-auth",
+    "connections": [
+      {
+        "account_id": "account-a",
+        "connection_id": "connection",
+        "provider": "fixture",
+        "revision": 1
+      }
+    ],
+    "disclosure_fields": [
+      "query",
+      "identity",
+      "company"
+    ],
+    "expected_revision": 0,
+    "icp": {
+      "criteria": [
+        {
+          "field": "industry",
+          "maximum": null,
+          "minimum": null,
+          "operator": "one_of",
+          "required": true,
+          "values": [
+            "software"
+          ]
+        },
+        {
+          "field": "employee_count",
+          "maximum": 200,
+          "minimum": 10,
+          "operator": "range",
+          "required": true,
+          "values": []
+        }
+      ],
+      "icp_id": "synthetic-icp",
+      "revision": 1
+    },
+    "inputs": {
+      "query": "synthetic"
+    },
+    "list_id": "list-a",
+    "max_calls": 2,
+    "operations": [
+      "fixture.company_search"
+    ]
+  },
+  "purpose": "research",
+  "request_id": "synthetic-franco.plan_lead_list.v1",
+  "version": "axi.task.v1"
+}

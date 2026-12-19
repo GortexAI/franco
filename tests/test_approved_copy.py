@@ -189,7 +189,7 @@ async def test_unsigned_preview_is_held_then_sent_after_signoff(state):
     await state.set_signoff("M1", "Hemin")
     await sender._drain_due()
     assert provider.sent[0]["subject"] == "Sponsored listings at Co1"
-    assert provider.sent[0]["headers"] == {
+    assert {k:v for k,v in provider.sent[0]["headers"].items() if k!="Message-ID"} == {
         "List-Unsubscribe": "<mailto:sender@example.com?subject=unsubscribe>"}
 
 
@@ -301,7 +301,7 @@ async def test_cold_mail_held_not_failed_without_postal_address(state):
     provider = RecordingProvider()
     await make_sender(state, config, provider)._drain_due()
     # Replies still go (no footer needed, no unsubscribe headers); cold mail waits.
-    assert [(s["subject"], s["headers"]) for s in provider.sent] == [("Re: hi", None)]
+    assert [(s["subject"], "List-Unsubscribe" in (s["headers"] or {})) for s in provider.sent] == [("Re: hi", False)]
     assert {i["status"] for i in await outbox(state) if i["kind"] == "sequence"} == {"approved"}
 
 
@@ -318,7 +318,7 @@ async def test_unsubscribe_headers_only_on_sequence_mail(state):
     await make_sender(state, config, provider)._drain_due()
     by_subject = {s["subject"]: s["headers"] for s in provider.sent}
     assert by_subject["step 1"]["List-Unsubscribe"].startswith("<mailto:sender@example.com")
-    assert by_subject["Re: hi"] is None
+    assert "List-Unsubscribe" not in by_subject["Re: hi"]
 
 
 @pytest.mark.asyncio

@@ -20,7 +20,7 @@ import logging
 import time
 import webbrowser
 from email.message import EmailMessage
-from email.utils import parseaddr
+from email.utils import parseaddr,make_msgid
 
 import httpx
 
@@ -147,6 +147,8 @@ class GmailProvider(MailProvider):
             msg["References"] = in_reply_to
         for name, value in (headers or {}).items():
             msg[name] = value
+        if 'Message-ID' not in msg:msg['Message-ID']=make_msgid(domain=(persona.email or 'owner@example.com').split('@')[-1])
+        stable_id=str(msg['Message-ID'])
         msg.set_content(body)
 
         raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
@@ -154,26 +156,58 @@ class GmailProvider(MailProvider):
         if thread_ref:
             payload["threadId"] = thread_ref
 
-        data = await self._request("POST", "/messages/send", json=payload)
-        if data is None:
-            return SendResult(ok=False, error="gmail send failed")
+        # Submission has request-local status; token/validation refusal is distinct
+        # from connection loss after a possible submission. No raw provider errors.
+        token=await self._token()
+        if not token:return SendResult(False,error='authentication_required',outcome='definite_rejection',evidence_ref='gmail:pre-submit-auth',rfc_message_id=stable_id)
+        try:
+            async with httpx.AsyncClient(timeout=TIMEOUT,transport=getattr(self,'transport',None),trust_env=False) as client:
+                response=await client.post(API_BASE+'/messages/send',headers={'Authorization':'Bearer '+token},json=payload)
+            if response.status_code in {400,401,403,404,413,429}:
+                return SendResult(False,error='gmail_submission_refused',outcome='definite_rejection',evidence_ref='gmail:http:'+str(response.status_code),rfc_message_id=stable_id)
+            if response.status_code>=400:return SendResult(False,error='gmail_submission_uncertain',outcome='unknown',rfc_message_id=stable_id)
+            data=response.json()
+            if not isinstance(data,dict) or not isinstance(data.get('id'),str) or not data['id']:raise ValueError('No acknowledged provider id')
+        except (httpx.HTTPError,ValueError):return SendResult(False,error='gmail_submission_uncertain',outcome='unknown',rfc_message_id=stable_id)
+        return SendResult(True,message_id=stable_id,rfc_message_id=stable_id,provider_message_id=data['id'],thread_ref=data.get('threadId',''),outcome='accepted',evidence_ref='gmail:ack:'+data['id'])
 
-        # Fetch the assigned RFC Message-ID for bounce/thread matching later.
-        message_id = ""
-        gmail_id = data.get("id", "")
-        if gmail_id:
-            meta = await self._request(
-                "GET", f"/messages/{gmail_id}",
-                params={"format": "metadata", "metadataHeaders": "Message-ID"},
-            )
-            for h in ((meta or {}).get("payload") or {}).get("headers", []):
-                if h.get("name", "").lower() == "message-id":
-                    message_id = h.get("value", "")
-        return SendResult(
-            ok=True,
-            message_id=message_id or gmail_id,
-            thread_ref=data.get("threadId", ""),
-        )
+    async def reconcile(self,*,provider_message_id='',rfc_message_id=''):
+        # A sent search miss is never conclusive no-effect evidence.
+        if not provider_message_id and rfc_message_id:
+            result=await self._request('GET','/messages',params={'q':'in:sent rfc822msgid:'+rfc_message_id,'maxResults':2})
+            matches=(result or {}).get('messages',[])
+            if len(matches)==1:provider_message_id=matches[0].get('id','')
+        if provider_message_id:
+            result=await self._request('GET','/messages/'+provider_message_id,params={'format':'metadata','metadataHeaders':['Message-ID']})
+            headers={h.get('name','').lower():h.get('value','') for h in ((result or {}).get('payload') or {}).get('headers',[])}
+            if result and result.get('id')==provider_message_id and 'SENT' in result.get('labelIds',[]) and (not rfc_message_id or headers.get('message-id')==rfc_message_id):
+                return SendResult(True,message_id=headers.get('message-id','') or rfc_message_id,rfc_message_id=rfc_message_id,provider_message_id=provider_message_id,thread_ref=result.get('threadId',''),outcome='accepted',evidence_ref='gmail:sent-observation:'+provider_message_id)
+        return SendResult(False,error='manual_review_required',outcome='unknown')
+
+    async def get_inbound(self,cursor=None,limit=50):
+        from franco.integrations.mail_provider import InboundBatch,mailbox_id
+        import json
+        account=mailbox_id(self.name,self.config.persona.email)
+        adapter=getattr(self,'inbound_connector',None)
+        if adapter is None:return InboundBatch(self.name,account,previous_cursor=cursor,cursor=cursor,errors=['durable_gmail_sync_unconfigured'])
+        if adapter.connection.provider_account_id.casefold()!=self.config.persona.email.casefold():raise PermissionError('Selected Gmail account mismatch')
+        try:bundle=await adapter.next(json.loads(cursor) if cursor else None)
+        except ValueError as error:
+            expired=getattr(error,'code','')=='gmail_history_expired'
+            return InboundBatch(self.name,account,previous_cursor=cursor,cursor=None if expired else cursor,completeness='partial' if expired else 'unknown',errors=['cursor_expired' if expired else 'gmail_read_failed'])
+        messages=[]
+        for record in bundle.page.records:
+            if record.operation=='delete':continue
+            meta=bundle.payloads[record.payload_ref]
+            if 'INBOX' not in meta['labels']:continue
+            reader=getattr(self,'inbound_content_reader',None)
+            if reader is None:return InboundBatch(self.name,account,messages,previous_cursor=cursor,cursor=cursor,completeness='partial',errors=['content_access_unconfigured'])
+            data=await reader(record.provider_record_id)
+            if not data or data.get('id')!=record.provider_record_id:return InboundBatch(self.name,account,messages,previous_cursor=cursor,cursor=cursor,completeness='partial',errors=['message_fetch_failed'])
+            msg=self._parse_message(data)
+            if msg is None:return InboundBatch(self.name,account,messages,previous_cursor=cursor,cursor=cursor,completeness='partial',errors=['message_parse_failed'])
+            messages.append(msg)
+        return InboundBatch(self.name,account,messages,previous_cursor=cursor,cursor=json.dumps(bundle.page.proposed_checkpoint.model_dump(mode='json'),sort_keys=True),completeness=bundle.page.coverage.completeness,coverage=bundle.page.coverage.model_dump(mode='json'))
 
     async def get_replies(self, limit: int = 50) -> list[InboundMessage]:
         listing = await self._request(

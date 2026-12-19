@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "Selection": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "revision"
+      ],
+      "title": "Selection",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "list_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "List Id",
+      "type": "string"
+    },
+    "plan_revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Plan Revision",
+      "type": "integer"
+    },
+    "selected": {
+      "items": {
+        "$ref": "#/$defs/Selection"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Selected",
+      "type": "array"
+    }
+  },
+  "required": [
+    "list_id",
+    "plan_revision",
+    "selected"
+  ],
+  "title": "PromoteInput",
+  "type": "object"
+}

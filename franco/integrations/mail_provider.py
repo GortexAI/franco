@@ -29,6 +29,18 @@ class SendResult:
     message_id: str = ""     # RFC Message-ID (or provider id) of the sent mail
     thread_ref: str = ""     # provider thread handle (Gmail threadId, etc.)
     error: str = ""
+    outcome: str = ""       # accepted / definite_rejection / unknown
+    provider_message_id: str = ""
+    rfc_message_id: str = ""
+    evidence_ref: str | None = None
+
+    def certainty(self):
+        if self.outcome not in {'','accepted','definite_rejection','unknown'}:return 'unknown'
+        if self.outcome=='definite_rejection':return self.outcome if self.evidence_ref else 'unknown'
+        if self.outcome=='accepted':return self.outcome if self.evidence_ref and (self.provider_message_id or self.message_id) else 'unknown'
+        # Conservative compatibility: a legacy negative is never proof of no effect.
+        if self.outcome=='unknown':return 'unknown'
+        return 'accepted' if self.ok and self.message_id else 'unknown'
 
 
 @dataclass
@@ -43,6 +55,27 @@ class InboundMessage:
     date: str = ""
     is_bounce: bool = False
     headers: dict = field(default_factory=dict)
+
+
+def mailbox_id(provider,identity):
+    from gortex_axi.contracts.canonical import action_digest
+    return 'mail_'+action_digest({'provider':provider,'identity':identity})[7:31]
+
+@dataclass
+class InboundBatch:
+    provider:str
+    account_id:str
+    messages:list[InboundMessage]=field(default_factory=list)
+    previous_cursor:str|None=None
+    cursor:str|None=None
+    completeness:str='unknown'
+    errors:list[str]=field(default_factory=list)
+    coverage:dict=field(default_factory=dict)
+    def validate(self):
+        if self.completeness not in {'complete','partial','unknown'} or not self.provider or not self.account_id or len(self.messages)>100 or len(self.errors)>30 or any(not isinstance(m,InboundMessage) or not m.provider_id or len(m.provider_id)>1024 or len(m.body)>250000 for m in self.messages):raise ValueError('Bounded namespaced inbound batch required')
+        if self.completeness=='complete' and self.errors:raise ValueError('Errorful read cannot claim complete coverage')
+        if any(v is not None and (not isinstance(v,str) or len(v)>16384) for v in [self.previous_cursor,self.cursor]):raise ValueError('Bounded inbound checkpoint required')
+        return self
 
 
 BOUNCE_SENDERS = ("mailer-daemon", "postmaster", "mail delivery subsystem")
@@ -124,6 +157,17 @@ class MailProvider(ABC):
     ) -> SendResult:
         """Send one plain-text email. Reply threading when refs are given;
         ``headers`` adds extra ones (e.g. List-Unsubscribe)."""
+
+    async def reconcile(self, *, provider_message_id='', rfc_message_id='') -> SendResult:
+        return SendResult(False,error='manual_review_required',outcome='unknown')
+
+    def mailbox_account_id(self):
+        return mailbox_id(self.name,getattr(getattr(self,'config',None),'persona',type('P',(),{'email':''})()).email)
+    async def get_inbound(self,cursor=None,limit=50):
+        # Old list-only providers cannot assert complete reply coverage.
+        try:messages=await self.get_replies(limit=limit)
+        except Exception:messages=[]
+        return InboundBatch(self.name,self.mailbox_account_id(),messages,previous_cursor=cursor,cursor=cursor,errors=['legacy_coverage_unverified'])
 
     @abstractmethod
     async def get_replies(self, limit: int = 50) -> list[InboundMessage]:

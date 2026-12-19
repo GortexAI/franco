@@ -1,0 +1,108 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "admission": {
+      "const": "research_only",
+      "default": "research_only",
+      "title": "Admission",
+      "type": "string"
+    },
+    "candidate_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "company_candidate_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Company Candidate Id",
+      "type": "string"
+    },
+    "company_context_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Company Context Digest"
+    },
+    "company_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Company Id",
+      "type": "string"
+    },
+    "email": {
+      "maxLength": 254,
+      "minLength": 3,
+      "title": "Email",
+      "type": "string"
+    },
+    "evidence_digests": {
+      "items": {
+        "pattern": "^sha256:[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Evidence Digests",
+      "type": "array"
+    },
+    "expires_at": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Expires At",
+      "type": "string"
+    },
+    "first_name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "First Name",
+      "type": "string"
+    },
+    "last_name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Last Name",
+      "type": "string"
+    },
+    "observed_at": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Observed At",
+      "type": "string"
+    },
+    "revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "title": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "candidate_id",
+    "revision",
+    "company_candidate_id",
+    "company_id",
+    "first_name",
+    "last_name",
+    "title",
+    "email",
+    "evidence_digests",
+    "observed_at",
+    "expires_at"
+  ],
+  "title": "PersonCandidate",
+  "type": "object"
+}

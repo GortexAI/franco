@@ -521,6 +521,28 @@ How it works:
 - **Paused when unusable.** If Codex can't be used, Franco skips whole cycles and says why in the log, `franco status` and the dashboard.
 - **Platforms.** macOS and Linux only.
 
+## No subscription? Pay per use (publik API)
+
+If you have neither a Claude nor a ChatGPT plan, Franco can think with [publik API](https://publikhq.com/franco), paid per use from a publik balance:
+
+```bash
+franco publik link     # shows publik's terms; sets this computer up only after you say yes
+```
+
+```yaml
+brain:
+  provider: publik
+  model: publik-balanced   # or publik-fast / publik-smart; vendor model names are refused
+```
+
+How it works:
+- **Opt-in, no fallback.** Like Codex, Franco uses publik only when you configure it, and never switches to or from it on its own.
+- **Your key stays local.** `franco publik link` stores a per-computer `pk_` key in publik's credential file (mode 0600), outside your Franco folder. `PUBLIK_API_KEY` / `PUBLIK_API_BASE_URL` override it. Franco never prints or logs it.
+- **Balance.** A new computer starts at $0.00; linking it to a publik account gives $0.05 of free use, once. `franco publik` and the dashboard's Usage tab show the balance, publik's cost, and a **Sign in with publik** button.
+- **Out of balance.** Franco pauses (nothing sent or changed) and shows publik's message with one top-up link in the log, `franco status` and the dashboard.
+- **No tools.** Calls are plain chat completions with no tools, like the other providers.
+- `franco/publik-app-token.txt` is publik's app token for Franco. It is public by design: it can only create spend-capped keys for this app.
+
 ---
 
 ## Compliance and deliverability
@@ -664,3 +686,49 @@ Bugs and feature requests: [GitHub issues](https://github.com/GortexAI/franco/is
 **Found a security problem?** Please report it privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
 
 If you run Franco yourself, put **your own** postal address in `compliance.postal_address`. The footer on your emails must name you, not Gortex.
+
+### Native coordination development
+
+The local opt-in AXI/gateway workspace adds forward-only coordination storage
+without changing the default provider. See [coordination](docs/COORDINATION.md).
+Development and migration rehearsals use synthetic records and fake providers.
+
+Checkpoint05 adds account arbitration and a common Writer/sequence admission
+boundary (local coordination extra required), scoped native events and reads,
+and opt-in research domain1.0. Promoted research prospects remain research_only
+until separate owner/grant enrollment. Deterministic company qualification is
+evidence-based; the optional X-011 judge is disabled and accepts fake adapters
+only until F-016. See [coordination](docs/COORDINATION.md) and
+[research foundations](docs/RESEARCH.md). Build/source orchestration and actual
+provider dispatch cutover remain later tasks; no live readiness is implied.
+
+Checkpoint07 research integration now provides durable native gateway intents and receipt projections through the existing async owner transaction. See docs/RESEARCH.md. Provider/model access stays fake-only; orchestration remains F-019.
+
+Research provider compatibility now uses per-acquisition receipts and task-local legacy discovery costs. Gateway paths select connection references and retain unknown coverage; see docs/RESEARCH.md.
+
+Research news and pure opener artifacts are source/identity/freshness checked. Optional model work is fake-only and natively bounded; no campaign or messaging outbox is created. See docs/RESEARCH.md.
+
+Configured research services now offer durable build with qualification before contact work. Scout/import/discovery intake stays research_only; legacy sources need an explicit owner gateway plan and separate campaign enrollment. See docs/RESEARCH.md.
+
+Research interfaces (F-021): native typed client and `franco research` CLI, separate scoped owner review/decision listener and expiring CSV/JSON resource exports are available. Gateway costs remain receipt projections; model money/Adam/full F-013 dashboard are explicitly unavailable. See `docs/LEAD_RESEARCH.md`.
+
+Research conformance (F-022): `python -m franco.leads.demo` exercises separate authenticated fake services, lost admission acknowledgment, both restarts, all four native capabilities and standalone CLI/export consistency. Deterministic faults preserve uncertain exposure and research-only admission. See `docs/LEAD_RESEARCH_RECOVERY.md`, `docs/LEAD_RESEARCH_PILOT.md` and frozen `evals/lead_research/cohort.json`. Live accounts/terms/prices/pilot remain unverified or not run.
+
+Native dispatch development (F005): native Sender delegates final current-state/quota/account checks and provider I/O to the owner-local shared AXI action boundary. Legacy approved projections require exact authority; unknown attempts remain pinned. See docs/DISPATCH.md. No live validation.
+
+Checkpoint10 native mail: exact operator/campaign-policy approvals, typed uncertain outcomes/reconciliation, required durable inbox coverage and transactional reply safety/drafts now use the shared owner runtime. See docs/DISPATCH.md and docs/INBOUND.md. Live Gmail/SMTP/account access and old Sender credential cutover remain unverified; research_only records remain excluded.
+
+Checkpoint11 F007: optional server-configured trusted approval/attempt source enables native action permits and verified receipt ingestion; exact own-reservation recovery, independent stops and unknown pins remain enforced. See docs/COORDINATION.md. Synthetic only; coordinated introduction execution is still gated on C006/A010.
+
+Checkpoint11 A010: explicitly configured native owner execution uses exact operator approval, Franco permits, shared durable attempts and evidence-only restart reconciliation. Outcomes remain attributed; accepted-message reply correlation preserves independent account stops. Default execution remains disabled; synthetic/fake-only validation. See docs/COORDINATION.md and docs/INBOUND.md.
+
+Checkpoint11 F012: optional selected-account warm workflow over native tasks, exact owner review and durable child references; heartbeat retained. F021 handoff is opt-in and requires separate enrollment. See docs/WARM_WORKFLOWS.md. Synthetic/fake-only validation; full operations review remains F013.
+
+Optional coordinated operations: [AXI/CLI and owner dashboard](docs/AXI.md).
+Configured inspection distinguishes draft, submission acceptance, unknown effects
+and business outcomes. Recovery reads retained evidence; it never resends.
+
+Before selected coordinated execution, use the explicit staged
+[rollout](docs/ROLLOUT.md) and compatible [recovery](docs/RECOVERY.md) controls.
+The external dispatch fence and credential retirement authority must survive
+owner DB restores. Synthetic cutover evidence does not verify a real mailbox.

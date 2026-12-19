@@ -1,0 +1,6 @@
+{
+  "status": "observed",
+  "action_id": "action",
+  "state": "delivery_unknown",
+  "next_action": "reconcile_existing_attempt"
+}

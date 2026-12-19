@@ -1,0 +1,47 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "admission": {
+      "const": "research_only",
+      "default": "research_only",
+      "title": "Admission",
+      "type": "string"
+    },
+    "candidate_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "company_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Company Id",
+      "type": "string"
+    },
+    "evidence_ids": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "candidate_id",
+    "revision",
+    "company_id",
+    "evidence_ids"
+  ],
+  "title": "CompanyCandidate",
+  "type": "object"
+}

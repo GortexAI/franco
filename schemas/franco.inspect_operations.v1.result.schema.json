@@ -1,0 +1,941 @@
+{
+  "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "attempt_id": {
+          "title": "Attempt Id",
+          "type": "string"
+        },
+        "proposal_id": {
+          "title": "Proposal Id",
+          "type": "string"
+        },
+        "proposal_revision": {
+          "title": "Proposal Revision",
+          "type": "integer"
+        },
+        "state": {
+          "title": "State",
+          "type": "string"
+        },
+        "acceptance_level": {
+          "title": "Acceptance Level",
+          "type": "string"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "observed_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed At"
+        },
+        "next_action": {
+          "title": "Next Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_id",
+        "attempt_id",
+        "proposal_id",
+        "proposal_revision",
+        "state",
+        "acceptance_level",
+        "evidence_refs",
+        "observed_at",
+        "next_action"
+      ],
+      "title": "Action",
+      "type": "object"
+    },
+    "Workflow": {
+      "additionalProperties": false,
+      "properties": {
+        "workflow_id": {
+          "title": "Workflow Id",
+          "type": "string"
+        },
+        "phase": {
+          "title": "Phase",
+          "type": "string"
+        },
+        "waiting_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Waiting Reason"
+        },
+        "business_status": {
+          "title": "Business Status",
+          "type": "string"
+        },
+        "proposal_revision": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Proposal Revision"
+        }
+      },
+      "required": [
+        "workflow_id",
+        "phase",
+        "waiting_reason",
+        "business_status",
+        "proposal_revision"
+      ],
+      "title": "Workflow",
+      "type": "object"
+    },
+    "axi_task_response_error": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "recovery": {
+          "enum": [
+            "retry_same_operation",
+            "refresh_context",
+            "replan",
+            "request_review",
+            "reconcile",
+            "stop"
+          ],
+          "title": "Recovery",
+          "type": "string"
+        },
+        "resource_refs": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "title": "Resource Refs",
+          "type": "array"
+        },
+        "next_operations": {
+          "items": {
+            "$ref": "#/$defs/axi_task_response_error_next_operationsItem"
+          },
+          "maxItems": 10,
+          "minItems": 0,
+          "title": "Next Operations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable",
+        "recovery",
+        "resource_refs",
+        "next_operations"
+      ],
+      "title": "axi_task_response_error",
+      "type": "object"
+    },
+    "axi_task_response_error_next_operationsItem": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "maxLength": 160,
+          "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\.v[1-9][0-9]*$",
+          "title": "Capability",
+          "type": "string"
+        },
+        "resource_refs": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 30,
+          "minItems": 0,
+          "title": "Resource Refs",
+          "type": "array"
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "capability",
+        "resource_refs",
+        "reason"
+      ],
+      "title": "axi_task_response_error_next_operationsItem",
+      "type": "object"
+    },
+    "common___defs_coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "completeness": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ],
+          "title": "Completeness",
+          "type": "string"
+        },
+        "observed_at": {
+          "pattern": "Z$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "requested_from": {
+          "anyOf": [
+            {
+              "pattern": "Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Requested From"
+        },
+        "requested_to": {
+          "anyOf": [
+            {
+              "pattern": "Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Requested To"
+        },
+        "available_from": {
+          "anyOf": [
+            {
+              "pattern": "Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Available From"
+        },
+        "available_to": {
+          "anyOf": [
+            {
+              "pattern": "Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Available To"
+        },
+        "limitations": {
+          "items": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 30,
+          "minItems": 0,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "gaps": {
+          "items": {
+            "$ref": "#/$defs/common___defs_coverage_gapsItem"
+          },
+          "maxItems": 30,
+          "minItems": 0,
+          "title": "Gaps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "completeness",
+        "observed_at",
+        "requested_from",
+        "requested_to",
+        "available_from",
+        "available_to",
+        "limitations",
+        "gaps"
+      ],
+      "title": "common___defs_coverage",
+      "type": "object"
+    },
+    "common___defs_coverage_gapsItem": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "pattern": "Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "From"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "To"
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "reason"
+      ],
+      "title": "common___defs_coverage_gapsItem",
+      "type": "object"
+    },
+    "domain_results___defs_franco_account_context_v2": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "const": "retrieved",
+          "title": "Status",
+          "type": "string"
+        },
+        "observed_at": {
+          "pattern": "Z$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "company_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Company Id",
+          "type": "string"
+        },
+        "selected_targets": {
+          "items": {
+            "$ref": "#/$defs/domain_results___defs_franco_account_context_v2_selected_targetsItem"
+          },
+          "maxItems": 100,
+          "minItems": 0,
+          "title": "Selected Targets",
+          "type": "array"
+        },
+        "context_status": {
+          "enum": [
+            "clear",
+            "active",
+            "blocked",
+            "unknown"
+          ],
+          "title": "Context Status",
+          "type": "string"
+        },
+        "context_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Context Version",
+          "type": "string"
+        },
+        "valid_until": {
+          "pattern": "Z$",
+          "title": "Valid Until",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "title": "Reasons",
+          "type": "array"
+        },
+        "coverage": {
+          "$ref": "#/$defs/common___defs_coverage"
+        },
+        "reservation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/domain_results___defs_franco_account_context_v2_reservation_0"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "blocking_attempts": {
+          "items": {
+            "$ref": "#/$defs/domain_results___defs_franco_account_context_v2_blocking_attemptsItem"
+          },
+          "maxItems": 100,
+          "minItems": 0,
+          "title": "Blocking Attempts",
+          "type": "array"
+        },
+        "send_authorized": {
+          "const": false,
+          "title": "Send Authorized",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "status",
+        "observed_at",
+        "company_id",
+        "selected_targets",
+        "context_status",
+        "context_version",
+        "valid_until",
+        "reasons",
+        "coverage",
+        "reservation",
+        "blocking_attempts",
+        "send_authorized"
+      ],
+      "title": "domain_results___defs_franco_account_context_v2",
+      "type": "object"
+    },
+    "domain_results___defs_franco_account_context_v2_blocking_attemptsItem": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Action Id",
+          "type": "string"
+        },
+        "attempt_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Attempt Id",
+          "type": "string"
+        },
+        "receipt_revision": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Receipt Revision",
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "prepared",
+            "dispatching",
+            "accepted",
+            "failed",
+            "delivery_unknown",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "executor_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Executor Id",
+          "type": "string"
+        },
+        "connector_account_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Connector Account Id",
+          "type": "string"
+        },
+        "provider": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "provider_message_id": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider Message Id"
+        },
+        "provider_thread_id": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider Thread Id"
+        },
+        "provider_evidence_ref": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider Evidence Ref"
+        },
+        "observed_at": {
+          "pattern": "Z$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "acceptance_level": {
+          "enum": [
+            "none",
+            "submission_accepted",
+            "delivery_observed",
+            "unknown"
+          ],
+          "title": "Acceptance Level",
+          "type": "string"
+        },
+        "reconciliation_required": {
+          "title": "Reconciliation Required",
+          "type": "boolean"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/axi_task_response_error"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "action_id",
+        "attempt_id",
+        "receipt_revision",
+        "state",
+        "executor_id",
+        "connector_account_id",
+        "provider",
+        "provider_message_id",
+        "provider_thread_id",
+        "provider_evidence_ref",
+        "observed_at",
+        "acceptance_level",
+        "reconciliation_required",
+        "error"
+      ],
+      "title": "domain_results___defs_franco_account_context_v2_blocking_attemptsItem",
+      "type": "object"
+    },
+    "domain_results___defs_franco_account_context_v2_reservation_0": {
+      "additionalProperties": false,
+      "properties": {
+        "reservation_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Reservation Id",
+          "type": "string"
+        },
+        "company_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Company Id",
+          "type": "string"
+        },
+        "prospect_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Prospect Id"
+        },
+        "mission_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Mission Id",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "held",
+            "pinned",
+            "released",
+            "expired",
+            "recovery_required"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "epoch": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Epoch",
+          "type": "integer"
+        },
+        "held_at": {
+          "pattern": "Z$",
+          "title": "Held At",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "pattern": "Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires At"
+        },
+        "release_policy": {
+          "enum": [
+            "manual_release",
+            "wait_for_reply",
+            "cooldown_then_recheck"
+          ],
+          "title": "Release Policy",
+          "type": "string"
+        },
+        "blocking_action_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 0,
+          "title": "Blocking Action Ids",
+          "type": "array"
+        },
+        "reasons": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 30,
+          "minItems": 0,
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "reservation_id",
+        "company_id",
+        "prospect_id",
+        "mission_id",
+        "state",
+        "epoch",
+        "held_at",
+        "expires_at",
+        "release_policy",
+        "blocking_action_ids",
+        "reasons"
+      ],
+      "title": "domain_results___defs_franco_account_context_v2_reservation_0",
+      "type": "object"
+    },
+    "domain_results___defs_franco_account_context_v2_selected_targetsItem": {
+      "additionalProperties": false,
+      "properties": {
+        "company_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Company Id",
+          "type": "string"
+        },
+        "company_name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Company Name",
+          "type": "string"
+        },
+        "prospect_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Prospect Id"
+        },
+        "person_name": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Person Name"
+        },
+        "identity_refs": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 30,
+          "minItems": 0,
+          "title": "Identity Refs",
+          "type": "array"
+        },
+        "status": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Status",
+          "type": "string"
+        },
+        "qualification": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Qualification",
+          "type": "string"
+        },
+        "identity_claims": {
+          "items": {
+            "$ref": "#/$defs/domain_results___defs_franco_account_context_v2_selected_targetsItem_identity_claimsItem"
+          },
+          "maxItems": 30,
+          "title": "Identity Claims",
+          "type": "array"
+        }
+      },
+      "required": [
+        "company_id",
+        "company_name",
+        "prospect_id",
+        "person_name",
+        "identity_refs",
+        "status",
+        "qualification",
+        "identity_claims"
+      ],
+      "title": "domain_results___defs_franco_account_context_v2_selected_targetsItem",
+      "type": "object"
+    },
+    "domain_results___defs_franco_account_context_v2_selected_targetsItem_identity_claimsItem": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "email",
+            "provider_user_id"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider"
+        },
+        "source_ref": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Source Ref",
+          "type": "string"
+        },
+        "observed_at": {
+          "anyOf": [
+            {
+              "pattern": "Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed At"
+        },
+        "validity": {
+          "enum": [
+            "current",
+            "stale",
+            "unknown"
+          ],
+          "title": "Validity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "value",
+        "provider",
+        "source_ref",
+        "observed_at",
+        "validity"
+      ],
+      "title": "domain_results___defs_franco_account_context_v2_selected_targetsItem_identity_claimsItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "const": "retrieved",
+      "title": "Status",
+      "type": "string"
+    },
+    "observed_at": {
+      "title": "Observed At",
+      "type": "string"
+    },
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "context": {
+      "$ref": "#/$defs/domain_results___defs_franco_account_context_v2"
+    },
+    "hold_owner": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Hold Owner"
+    },
+    "actions": {
+      "items": {
+        "$ref": "#/$defs/Action"
+      },
+      "title": "Actions",
+      "type": "array"
+    },
+    "workflows": {
+      "items": {
+        "$ref": "#/$defs/Workflow"
+      },
+      "title": "Workflows",
+      "type": "array"
+    },
+    "pending_decision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pending Decision"
+    },
+    "next_action": {
+      "title": "Next Action",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "observed_at",
+    "company_id",
+    "context",
+    "hold_owner",
+    "actions",
+    "workflows",
+    "pending_decision",
+    "next_action"
+  ],
+  "title": "View",
+  "type": "object"
+}

@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "company_id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Company Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "company_id"
+  ],
+  "title": "Selection",
+  "type": "object"
+}

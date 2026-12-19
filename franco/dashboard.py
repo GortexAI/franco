@@ -600,10 +600,12 @@ async def get_stats():
         action_count = actions[0]["count"] if actions else 0
 
         usage = await query_db(
-            "SELECT claude_calls, codex_calls FROM usage_log WHERE date = date('now')"
+            "SELECT claude_calls, codex_calls, publik_calls FROM usage_log "
+            "WHERE date = date('now')"
         )
         usage_today = (usage[0]["claude_calls"] or 0) if usage else 0
         codex_today = (usage[0]["codex_calls"] or 0) if usage else 0
+        publik_today = (usage[0]["publik_calls"] or 0) if usage else 0
 
         return {
             "prospects": {"total": prospect_total, "by_status": prospect_map},
@@ -612,6 +614,7 @@ async def get_stats():
             "actions_total": action_count,
             "claude_calls_today": usage_today,
             "codex_calls_today": codex_today,
+            "publik_calls_today": publik_today,
             "brain_provider": _active_provider(),
             "brain_status": await _brain_status(),
         }
@@ -648,6 +651,19 @@ async def _brain_status() -> dict:
     # Only the configured provider's health (a stale Codex pause isn't
     # Claude's).
     return active_brain_status(rows[0]["value"], _active_provider()) if rows else {}
+
+
+async def _publik_card() -> dict:
+    """publik's first-run card (no key): balance line, cost sentence, and
+    one button. The balance is the latest x-publik-balance a call saw."""
+    from franco import publik
+    from franco.brain import PUBLIK_BALANCE_KEY
+    rows = await query_db("SELECT value FROM settings WHERE key = ?", (PUBLIK_BALANCE_KEY,))
+    try:
+        latest = int(rows[0]["value"]) if rows else None
+    except (TypeError, ValueError):
+        latest = None
+    return publik.card(latest)
 
 
 def _active_provider() -> str:
@@ -714,6 +730,7 @@ async def get_usage():
 
     return {
         "provider": provider,
+        "publik": await _publik_card() if provider == "publik" else None,
         "quota": quota,
         # Whose quota this is, even when it couldn't be read, so the UI shows
         # "unavailable" for the active provider instead of hiding the gauge.
@@ -752,6 +769,9 @@ async def get_outbox_api():
                 state, await state.get_outbox(status="pending_review", limit=100)),
             "previews": await _preview_status(state),
             "approved": await state.get_outbox(status="approved", limit=50),
+            "unresolved": (await query_db(
+                "SELECT * FROM outbox WHERE status IN ('dispatching','delivery_unknown') "
+                "ORDER BY updated_at DESC LIMIT 50")),
             "sent": (await query_db(
                 "SELECT * FROM outbox WHERE status = 'sent' "
                 "ORDER BY sent_at DESC LIMIT 25")),
@@ -826,7 +846,7 @@ async def outbox_edit(item_id: str, request: Request):
             return JSONResponse({"success": False,
                                  "message": "only drafts awaiting review can be edited"},
                                 status_code=409)
-        await state.update_outbox_item(item_id, subject=subject, body=body)
+        await state.update_outbox_item(item_id, expected_revision=data.get("revision",item["revision"]), subject=subject, body=body)
         return {"success": True}
     except Exception as e:
         return _server_error("Draft edit", e)
@@ -966,11 +986,12 @@ async def outbox_approve_all():
 
 
 @app.post("/api/outbox/{item_id}/approve")
-async def outbox_approve(item_id: str):
+async def outbox_approve(item_id: str, request: Request):
     try:
         state = _state()
         await state.init_db()
-        n = await state.approve_outbox(item_id)
+        data=await request.json() if await request.body() else {}
+        n = await state.approve_outbox(item_id,expected_revision=data.get("revision"))
         return {"success": bool(n)}
     except Exception as e:
         return _server_error("Outbox approve", e)
@@ -1020,7 +1041,7 @@ async def autopilot_toggle(action: str):
         state = _state()
         await state.init_db()
         await state.set_autopilot("" if action == "default" else action)
-        approved = await state.approve_outbox() if action == "on" else 0
+        approved = await state.approve_outbox(campaign_policy=True) if action == "on" else 0
         return {"success": True, "approved": approved,
                 "autopilot": await _autopilot_status(state)}
     except Exception as e:

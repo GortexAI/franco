@@ -485,8 +485,8 @@ def test_the_default_provider_needs_no_account():
 async def test_unconfigured_provider_says_which_key_is_missing(state, config):
     report = await D.run_discovery(state, config, "dataforseo_listings",
                                    [D.DiscoveryQuery(term="roofer")])
-    assert report.stopped == "not configured"
-    assert "DATAFORSEO_LOGIN" in report.errors[0]
+    assert report.stopped == "owner research gateway plan required"
+    assert report.found==0
 
 
 def test_unknown_provider_fails_loudly():
@@ -658,4 +658,4 @@ async def test_an_unmappable_term_is_reported_not_silently_skipped(
                                    [D.DiscoveryQuery(term="widgets",
                                                      coordinate="1,2,40")])
     assert report.found == 0
-    assert report.errors and "no category" in report.errors[0]
+    assert report.stopped=="owner research gateway plan required"

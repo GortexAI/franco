@@ -1,0 +1,68 @@
+{
+  "execution_available": false,
+  "plan": {
+    "admission": "research_only",
+    "authorization_digest": "sha256:22d4b3605fa21ec16498bd8d32f57f6016b35df01979dd528f380eb3301d24fa",
+    "authorization_id": "research-auth",
+    "authorization_revision": 1,
+    "caller_id": "peer-a",
+    "connections": [
+      {
+        "account_id": "account-a",
+        "connection_id": "connection",
+        "provider": "fixture",
+        "revision": 1
+      }
+    ],
+    "coverage": "unknown",
+    "disclosure_fields": [
+      "query",
+      "identity",
+      "company"
+    ],
+    "expires_at": "2099-01-01T00:00:00Z",
+    "gateway_authorization_ref": "gateway-auth",
+    "gateway_budget_plan_ref": "gateway-budget-plan",
+    "icp": {
+      "criteria": [
+        {
+          "field": "industry",
+          "maximum": null,
+          "minimum": null,
+          "operator": "one_of",
+          "required": true,
+          "values": [
+            "software"
+          ]
+        },
+        {
+          "field": "employee_count",
+          "maximum": 200,
+          "minimum": 10,
+          "operator": "range",
+          "required": true,
+          "values": []
+        }
+      ],
+      "icp_id": "synthetic-icp",
+      "revision": 1
+    },
+    "inputs": {
+      "query": "synthetic"
+    },
+    "list_id": "list-a",
+    "max_calls": 2,
+    "model_execution": "unavailable",
+    "operation_digests": {
+      "fixture.company_search": "sha256:fdb8163e286a745d92b30e2bda052c2aa54e4495dcfc77b6bd8e561e4e065f06"
+    },
+    "operations": [
+      "fixture.company_search"
+    ],
+    "owner_id": "owner",
+    "purpose": "research",
+    "revision": 1,
+    "tenant_id": "synthetic-tenant"
+  },
+  "status": "planned"
+}

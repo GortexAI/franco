@@ -77,6 +77,16 @@ class Sender:
         self.send_pacing = True
 
     @property
+    def provider(self):return self._native_provider
+    @provider.setter
+    def provider(self,value):
+        self._native_provider=value
+        if value is not None:
+            value.config=self.config
+            self.state._dispatch_config=self.config
+            self.state._dispatch_provider_name=value.name
+
+    @property
     def is_native(self) -> bool:
         return (
             self.config.channels.email.provider in NATIVE_PROVIDERS
@@ -140,6 +150,14 @@ class Sender:
         if not self._validate_sequence(campaign):
             await self.state.update_campaign(campaign.id, status="failed")
             return
+
+        eligible=[]
+        for prospect_id in campaign.prospect_ids:
+            if await self.state.campaign_eligible(prospect_id):eligible.append(prospect_id)
+        if not eligible:
+            logger.info("Sender: no currently enrolled/eligible contacts")
+            return
+        campaign.prospect_ids=eligible
 
         # 1. Create campaign in Instantly — or resume one from a previous
         # partially-failed deploy. Never create a duplicate.
@@ -392,26 +410,24 @@ class Sender:
                 continue
             seen_emails.add(email)
 
-            cumulative_days = 0
+            from franco.coordination.admission import policy_fingerprint
+            from gortex_axi.tasks import TaskError
+            policy=policy_fingerprint(self.config)
+            try:admission=await self.state.claim_admission(prospect.id,policy_digest=policy,campaign_id=campaign.id)
+            except TaskError:
+                skipped+=1
+                continue
+            cumulative_days=0;drafts=[]
             for step in campaign.sequence:
-                cumulative_days += max(0, step.delay_days)
-                send_at = now + timedelta(days=cumulative_days)
-                item_id = await self.state.add_outbox_item(
-                    prospect_id=prospect.id,
-                    campaign_id=campaign.id,
-                    step=step.step,
-                    to_email=email,
-                    subject=self._render(step.subject, prospect),
-                    body=with_footer(self._render(step.body, prospect), footer),
-                    send_at=send_at.isoformat(),
-                    status=initial_status,
-                    provider=self.provider.name,
-                )
-                if item_id:
-                    staged += 1
-            await self.state.update_prospect_status(prospect.id, "queued")
+                cumulative_days+=max(0,step.delay_days)
+                drafts.append({"step":step.step,"subject":self._render(step.subject,prospect),"body":with_footer(self._render(step.body,prospect),footer),"send_at":(now+timedelta(days=cumulative_days)).isoformat()})
+            try:
+                _,count=await self.state.commit_staged_sequence(admission,campaign,drafts,policy_digest=policy_fingerprint(self.config),campaign_id=campaign.id,status=initial_status,provider=self.provider.name)
+                staged+=count
+            except TaskError:
+                await self.state.abandon_admission(admission)
 
-        await self.state.update_campaign(campaign.id, status="active")
+        if staged:await self.state.update_campaign(campaign.id, status="active")
         if skipped:
             logger.info(
                 f"Sender: held back {skipped} prospect(s) with unverified "
@@ -435,6 +451,8 @@ class Sender:
         Returns "" to send, "defer" to wait (the previous step hasn't gone
         yet), or the reason it will never be sent (it gets cancelled).
         """
+        if not await self.state.campaign_eligible(prospect.id):
+            return "campaign enrollment or account authority required"
         if prospect.status in STOP_STATUSES:
             return f"prospect status '{prospect.status}'"
 
@@ -546,6 +564,9 @@ class Sender:
                 )
                 continue
 
+            if prospect.campaign_admission not in {"legacy_allowed", "enrolled"}:
+                continue  # Research/promoted records require separate enrollment for every send kind.
+
             if item["kind"] == "sequence":
                 if cold_blocked:
                     continue  # held, not failed: fixing the config releases it
@@ -574,62 +595,18 @@ class Sender:
                 )
                 continue
 
-            send_kwargs = {
-                "thread_ref": item.get("thread_ref", ""),
-                "in_reply_to": item.get("in_reply_to", ""),
-            }
-            headers = (unsubscribe_headers(compliance, self.config.persona)
-                       if item["kind"] == "sequence" else {})
-            if headers:
-                send_kwargs["headers"] = headers
-            result = await self.provider.send_email(
-                item["to_email"], item["subject"], item["body"], **send_kwargs
-            )
-            if not result.ok:
-                await self.state.update_outbox_item(
-                    item["id"], status="failed", error=result.error[:300]
-                )
+            # The designated executor rechecks the current owner transaction;
+            # this due-list snapshot and the advisory checks above grant no I/O.
+            from franco.dispatch import Dispatch
+            from gortex_axi.tasks import TaskError
+            executor=Dispatch(self.state,self.config,self.provider)
+            try:receipt=await executor.execute(item['id'],item['revision'])
+            except (TaskError,PermissionError) as error:
+                logger.info('Sender: final authorization held item %s (%s).',item['id'],getattr(error,'code','scope_denied'))
                 continue
-
-            sent += 1
-            now_iso = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
-            await self.state.update_outbox_item(
-                item["id"], status="sent", sent_at=now_iso,
-                message_id=result.message_id, thread_ref=result.thread_ref,
-            )
-            if prospect.status in ("new", "queued"):
-                await self.state.update_prospect_status(prospect.id, "contacted")
-            if item["kind"] == "sequence":
-                sent_sequences.add((item.get("campaign_id"), item["prospect_id"]))
-                if item.get("seq_day"):
-                    await self._retime_followups(item)
-
-            # A sent reply belongs in its conversation thread.
-            if item["kind"] == "reply" and item.get("conversation_id"):
-                try:
-                    convo = await self.state.get_conversation(item["conversation_id"])
-                    if convo:
-                        from franco.models.conversation import Message
-                        convo.thread.append(
-                            Message(sender="franco", content=item["body"])
-                        )
-                        await self.state.update_conversation(
-                            convo.id, thread_json=convo.thread_json()
-                        )
-                except Exception as e:
-                    logger.debug(f"Sender: convo append failed: {e}")
-            await self.state.log_action(
-                action_type="email_sent",
-                agent="sender",
-                details={
-                    "to": item["to_email"], "step": item["step"],
-                    "kind": item["kind"], "provider": self.provider.name,
-                },
-            )
-            logger.info(
-                f"Sender: sent step {item['step']} to {item['to_email']} "
-                f"via {self.provider.name}."
-            )
+            if receipt.get('state')!='accepted':continue
+            sent+=1
+            if item['kind']=='sequence':sent_sequences.add((item.get('campaign_id'),item['prospect_id']))
             # Human-ish pacing BETWEEN sends (not after the last, and never
             # in tests where pacing is disabled).
             if self.send_pacing and sent < budget:

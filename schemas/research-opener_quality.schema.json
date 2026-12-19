@@ -1,0 +1,88 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "artifact_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Artifact Id",
+      "type": "string"
+    },
+    "candidate_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "disposition": {
+      "enum": [
+        "grounded",
+        "unsupported",
+        "unknown",
+        "needs_review"
+      ],
+      "title": "Disposition",
+      "type": "string"
+    },
+    "expires_at": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Expires At",
+      "type": "string"
+    },
+    "input_digests": {
+      "items": {
+        "pattern": "^sha256:[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Input Digests",
+      "type": "array"
+    },
+    "kind": {
+      "const": "opener_quality",
+      "default": "opener_quality",
+      "title": "Kind",
+      "type": "string"
+    },
+    "observed_at": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Observed At",
+      "type": "string"
+    },
+    "reasons": {
+      "items": {
+        "maxLength": 2000,
+        "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Reasons",
+      "type": "array"
+    },
+    "revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "rubric_revision": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Rubric Revision",
+      "type": "string"
+    }
+  },
+  "required": [
+    "artifact_id",
+    "revision",
+    "candidate_id",
+    "input_digests",
+    "rubric_revision",
+    "observed_at",
+    "expires_at",
+    "reasons",
+    "disposition"
+  ],
+  "title": "OpenerQuality",
+  "type": "object"
+}

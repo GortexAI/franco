@@ -1,0 +1,14 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "company_id"
+  ],
+  "title": "ShadowInput",
+  "type": "object"
+}

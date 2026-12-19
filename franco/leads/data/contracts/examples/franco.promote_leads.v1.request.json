@@ -1,0 +1,26 @@
+{
+  "budget": {
+    "max_child_calls": 10,
+    "max_depth": 3,
+    "max_external_actions": 0,
+    "max_input_tokens": 0,
+    "max_model_calls": 0,
+    "max_output_tokens": 0
+  },
+  "capability": "franco.promote_leads.v1",
+  "deadline_at": "2099-01-01T00:00:00Z",
+  "idempotency_key": "synthetic-franco.promote_leads.v1",
+  "input": {
+    "list_id": "list-a",
+    "plan_revision": 1,
+    "selected": [
+      {
+        "candidate_id": "person-candidate",
+        "revision": 1
+      }
+    ]
+  },
+  "purpose": "research",
+  "request_id": "synthetic-franco.promote_leads.v1",
+  "version": "axi.task.v1"
+}

@@ -43,6 +43,8 @@ Repository = "https://github.com/GortexAI/franco"
 Issues = "https://github.com/GortexAI/franco/issues"
 
 [project.optional-dependencies]
+# Install only from the local workspace; native coordination stays opt-in.
+coordination = ["gortex-axi==0.1.0", "gortex-gateway==0.1.0"]
 dev = [
     "pytest>=9.1,<10",
     "pytest-asyncio>=1.4,<2",
@@ -60,5 +62,7 @@ include = ["franco*"]
 
 # The dashboard's HTML/CSS/JS are real files served from disk, and its fonts
 # are vendored so a local tool renders correctly with the network off.
+# publik-app-token.txt is publik API's app token: public by design (it only
+# mints spend-capped keys for this app), so pip installs carry it.
 [tool.setuptools.package-data]
-franco = ["web/*", "web/fonts/*"]
+franco = ["web/*", "web/fonts/*", "publik-app-token.txt", "leads/data/schemas/*.json", "leads/data/contracts/*.json", "leads/data/contracts/examples/*.json"]

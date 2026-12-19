@@ -1,0 +1,207 @@
+{
+  "$defs": {
+    "CriterionAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "disposition": {
+          "enum": [
+            "fit",
+            "rejected",
+            "unknown",
+            "needs_review"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        },
+        "evidence_digests": {
+          "items": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Evidence Digests",
+          "type": "array"
+        },
+        "field": {
+          "enum": [
+            "industry",
+            "employee_count",
+            "country"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "missing_or_stale_observed_fact",
+            "conflicting_current_sources",
+            "observed_match",
+            "observed_mismatch",
+            "invalid_fact_type"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "field",
+        "required",
+        "disposition",
+        "reason",
+        "evidence_digests"
+      ],
+      "title": "CriterionAssessment",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Artifact Id",
+      "type": "string"
+    },
+    "candidate_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "criteria": {
+      "items": {
+        "$ref": "#/$defs/CriterionAssessment"
+      },
+      "maxItems": 20,
+      "title": "Criteria",
+      "type": "array"
+    },
+    "disposition": {
+      "enum": [
+        "fit",
+        "rejected",
+        "unknown",
+        "needs_review"
+      ],
+      "title": "Disposition",
+      "type": "string"
+    },
+    "expires_at": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Expires At",
+      "type": "string"
+    },
+    "icp_digest": {
+      "pattern": "^sha256:[a-f0-9]{64}$",
+      "title": "Icp Digest",
+      "type": "string"
+    },
+    "input_digests": {
+      "items": {
+        "pattern": "^sha256:[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Input Digests",
+      "type": "array"
+    },
+    "judge_revision": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Judge Revision"
+    },
+    "judge_state": {
+      "enum": [
+        "disabled",
+        "unavailable",
+        "completed",
+        "unresolved"
+      ],
+      "title": "Judge State",
+      "type": "string"
+    },
+    "kind": {
+      "const": "company_fit",
+      "default": "company_fit",
+      "title": "Kind",
+      "type": "string"
+    },
+    "observed_at": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Observed At",
+      "type": "string"
+    },
+    "prompt_revision": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Prompt Revision"
+    },
+    "reasons": {
+      "items": {
+        "maxLength": 2000,
+        "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Reasons",
+      "type": "array"
+    },
+    "revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "rubric_revision": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Rubric Revision",
+      "type": "string"
+    },
+    "schema_revision": {
+      "const": "franco.qualification.v1",
+      "default": "franco.qualification.v1",
+      "title": "Schema Revision",
+      "type": "string"
+    }
+  },
+  "required": [
+    "artifact_id",
+    "revision",
+    "candidate_id",
+    "input_digests",
+    "rubric_revision",
+    "observed_at",
+    "expires_at",
+    "reasons",
+    "disposition",
+    "icp_digest",
+    "criteria",
+    "judge_revision",
+    "prompt_revision",
+    "judge_state"
+  ],
+  "title": "CompanyFit",
+  "type": "object"
+}

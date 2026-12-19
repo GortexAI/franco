@@ -264,8 +264,8 @@ async def import_accounts(
 
         status = (row.get("email_status") or "guess").lower()
         if verify is not None and status != "verified":
-            status = await verify(email) or status
-        prospect_id = await state.add_prospect(Prospect(
+            report.warnings.append((n, "verification deferred until observed company qualification and an owner research plan"))
+        prospect_id = await _stage_research_prospect(state, Prospect(
             company_id=company_id, first_name=row["first_name"],
             last_name=row["last_name"], title=row["title"], email=email,
             email_status=status, email_verified=(status == "verified"),
@@ -392,8 +392,8 @@ async def import_contacts(
         if has_person:
             status = (row.get("email_status") or "guess").lower() if email else "guess"
             if verify is not None and email and status != "verified":
-                status = await verify(email) or status
-            prospect_id = await state.add_prospect(Prospect(
+                report.warnings.append((n, "verification deferred until observed company qualification and an owner research plan"))
+            prospect_id = await _stage_research_prospect(state, Prospect(
                 company_id=company_id, first_name=row.get("first_name", ""),
                 last_name=row.get("last_name", ""), title=row.get("title", ""),
                 email=email, email_status=status, email_verified=(status == "verified"),
@@ -402,6 +402,8 @@ async def import_contacts(
             ))
             if email:
                 await state.update_prospect_email(prospect_id, email, status)
+        from franco.leads.staging import stage_source
+        await stage_source(state, "import_company:" + company_id)
         report.imported.append(label)
     return report
 
@@ -493,3 +495,8 @@ def make_verifier(env):
 def default_kind(config) -> str:
     outreach = getattr(config, "outreach", None)
     return "accounts" if outreach is not None and outreach.mode == "templates" else "contacts"
+
+
+async def _stage_research_prospect(state,prospect):
+    from franco.leads.staging import stage_prospect
+    return await stage_prospect(state,prospect,'import')

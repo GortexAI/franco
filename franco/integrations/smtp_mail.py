@@ -64,17 +64,17 @@ class SmtpImapProvider(MailProvider):
         msg["To"] = to_email
         msg["From"] = f"{persona.name} <{persona.email or self.smtp_user}>"
         msg["Subject"] = subject
-        message_id = make_msgid(domain=(persona.email or self.smtp_user).split("@")[-1])
+        message_id = (headers or {}).get("Message-ID") or make_msgid(domain=(persona.email or self.smtp_user).split("@")[-1])
         msg["Message-ID"] = message_id
         if in_reply_to:
             msg["In-Reply-To"] = in_reply_to
             msg["References"] = in_reply_to
         for name, value in (headers or {}).items():
-            msg[name] = value
+            if name.lower()!='message-id':msg[name] = value
         msg.set_content(body)
 
         try:
-            await aiosmtplib.send(
+            refused,ack=await aiosmtplib.send(
                 msg,
                 hostname=self.smtp_host,
                 port=self.smtp_port,
@@ -84,42 +84,51 @@ class SmtpImapProvider(MailProvider):
                 use_tls=(self.smtp_port == 465),
                 timeout=30,
             )
-        except Exception as e:
-            logger.error(f"SMTP send failed to {to_email}: {e}")
-            return SendResult(ok=False, error=str(e)[:300])
-        return SendResult(ok=True, message_id=message_id, thread_ref=message_id)
+        except (aiosmtplib.errors.SMTPRecipientsRefused,aiosmtplib.errors.SMTPAuthenticationError,aiosmtplib.errors.SMTPDataError) as exc:
+            return SendResult(False,error=type(exc).__name__,outcome='definite_rejection',evidence_ref='smtp:explicit-refusal',rfc_message_id=message_id)
+        except Exception:
+            return SendResult(False,error='smtp_submission_uncertain',outcome='unknown',rfc_message_id=message_id)
+        if refused:return SendResult(False,error='smtp_recipient_refused',outcome='definite_rejection',evidence_ref='smtp:recipient-refusal',rfc_message_id=message_id)
+        if not ack:return SendResult(False,error='smtp_ack_missing',outcome='unknown',rfc_message_id=message_id)
+        return SendResult(True,message_id=message_id,rfc_message_id=message_id,thread_ref=message_id,outcome='accepted',evidence_ref='smtp:data-accepted')
 
-    async def get_replies(self, limit: int = 50) -> list[InboundMessage]:
-        loop = asyncio.get_event_loop()
-        try:
-            return await loop.run_in_executor(None, self._fetch_unseen, limit)
-        except Exception as e:
-            logger.error(f"IMAP fetch failed: {e}")
-            return []
+    async def get_inbound(self,cursor=None,limit=50):
+        return await asyncio.get_running_loop().run_in_executor(None,self._fetch_batch,cursor,limit)
 
-    def _fetch_unseen(self, limit: int) -> list[InboundMessage]:
-        out: list[InboundMessage] = []
-        conn = imaplib.IMAP4_SSL(self.imap_host, self.imap_port)
+    async def get_replies(self,limit=50):
+        return (await self.get_inbound(limit=limit)).messages
+
+    def _fetch_batch(self,cursor,limit):
+        import json
+        from franco.integrations.mail_provider import InboundBatch,mailbox_id
+        account=mailbox_id(self.name,self.config.persona.email);out=[];last=0;validity=None;conn=None
         try:
-            conn.login(self.imap_user, self.imap_pass)
-            conn.select("INBOX")
-            status, data = conn.search(None, "UNSEEN")
-            if status != "OK":
-                return []
-            ids = data[0].split()[-limit:]
-            for msg_id in ids:
-                status, parts = conn.fetch(msg_id, "(RFC822)")
-                if status != "OK" or not parts or not isinstance(parts[0], tuple):
-                    continue
-                parsed = self._parse_rfc822(parts[0][1])
-                if parsed:
-                    out.append(parsed)
+            if type(limit) is not int or not 1<=limit<=100:raise ValueError('Bounded IMAP batch required')
+            prior=json.loads(cursor) if cursor else {};conn=imaplib.IMAP4_SSL(self.imap_host,self.imap_port)
+            conn.login(self.imap_user,self.imap_pass)
+            status,_=conn.select('INBOX',readonly=True)
+            if status!='OK':raise ValueError('mailbox_unavailable')
+            _,values=conn.response('UIDVALIDITY');validity=values[0].decode() if values and values[0] else None
+            if not validity or not validity.isdigit():raise ValueError('uidvalidity_unknown')
+            reset=bool(prior and prior.get('uidvalidity')!=validity);last=int(prior.get('last_uid',0)) if not reset else 0
+            status,values=conn.uid('search',None,'UID',str(last+1)+':*')
+            if status!='OK':raise ValueError('uid_search_failed')
+            ids=sorted({int(v) for v in (values[0] or b'').split() if int(v)>last})
+            for uid in ids[:limit]:
+                status,parts=conn.uid('fetch',str(uid),'(BODY.PEEK[])')
+                if status!='OK' or not parts or not isinstance(parts[0],tuple):raise ValueError('partial_message_fetch')
+                if len(parts[0][1])>250000:raise ValueError('message_too_large')
+                message=self._parse_rfc822(parts[0][1])
+                if message is None:raise ValueError('message_parse_failed')
+                message.provider_id='uid:'+validity+':'+str(uid);out.append(message);last=uid
+            complete=len(ids)<=limit
+            return InboundBatch(self.name,account,out,previous_cursor=cursor,cursor=json.dumps({'uidvalidity':validity,'last_uid':last}),completeness='complete' if complete else 'partial',coverage={'collection':'retained INBOX snapshot','uidvalidity_reset':reset,'excluded':['other folders','previously deleted mail'],'no_unseen_filter':True})
+        except Exception:
+            return InboundBatch(self.name,account,out,previous_cursor=cursor,cursor=cursor,completeness='unknown',errors=['imap_incomplete_read'])
         finally:
-            try:
-                conn.logout()
-            except Exception:
-                pass
-        return out
+            if conn:
+                try:conn.logout()
+                except Exception:pass
 
     @staticmethod
     def _parse_rfc822(raw: bytes) -> InboundMessage | None:

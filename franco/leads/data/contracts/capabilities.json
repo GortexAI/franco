@@ -1,0 +1,161 @@
+{
+  "capabilities": [
+    {
+      "allowed_caller_classes": [
+        "owner",
+        "peer"
+      ],
+      "availability": "authorized",
+      "completion_means": "A saved immutable research plan; no provider or model request.",
+      "does_not_imply": [
+        "Send authority, enrollment, consent, warm relationships or a spendable balance."
+      ],
+      "effect": "local_write",
+      "errors": [
+        "scope_denied",
+        "invalid_request",
+        "stale_plan",
+        "context_changed",
+        "dependency_unavailable",
+        "idempotency_conflict"
+      ],
+      "examples": {
+        "request": "examples/franco.plan_lead_list.v1.request.json",
+        "result": "examples/franco.plan_lead_list.v1.result.json"
+      },
+      "implementation_status": "implemented",
+      "implementation_tasks": [
+        "F-015",
+        "F-016",
+        "F-019"
+      ],
+      "input_schema": "franco.plan_lead_list.v1.input.schema.json",
+      "name": "franco.plan_lead_list.v1",
+      "preconditions": [
+        "Current native capability and list resource grant.",
+        "Current server-owned research authorization binding owner, tenant, caller and exact plan revision."
+      ],
+      "result_schema": "franco.plan_lead_list.v1.result.schema.json",
+      "summary": "A saved immutable research plan; no provider or model request.",
+      "when_to_use": "A saved immutable research plan; no provider or model request."
+    },
+    {
+      "allowed_caller_classes": [
+        "owner",
+        "peer"
+      ],
+      "availability": "unavailable",
+      "completion_means": "A reviewable partial or complete research list; no campaign enrollment.",
+      "does_not_imply": [
+        "Send authority, enrollment, consent, warm relationships or a spendable balance."
+      ],
+      "effect": "external_action",
+      "errors": [
+        "scope_denied",
+        "invalid_request",
+        "stale_plan",
+        "context_changed",
+        "dependency_unavailable",
+        "idempotency_conflict"
+      ],
+      "examples": {
+        "request": "examples/franco.build_lead_list.v1.request.json",
+        "result": "examples/franco.build_lead_list.v1.result.json"
+      },
+      "implementation_status": "planned",
+      "implementation_tasks": [
+        "F-015",
+        "F-016",
+        "F-019"
+      ],
+      "input_schema": "franco.build_lead_list.v1.input.schema.json",
+      "name": "franco.build_lead_list.v1",
+      "preconditions": [
+        "Current native capability and list resource grant.",
+        "Current server-owned research authorization binding owner, tenant, caller and exact plan revision."
+      ],
+      "result_schema": "franco.build_lead_list.v1.result.schema.json",
+      "summary": "A reviewable partial or complete research list; no campaign enrollment.",
+      "when_to_use": "A reviewable partial or complete research list; no campaign enrollment."
+    },
+    {
+      "allowed_caller_classes": [
+        "owner",
+        "peer"
+      ],
+      "availability": "authorized",
+      "completion_means": "Stored scoped research artifacts and explicit coverage.",
+      "does_not_imply": [
+        "Send authority, enrollment, consent, warm relationships or a spendable balance."
+      ],
+      "effect": "read",
+      "errors": [
+        "scope_denied",
+        "invalid_request",
+        "stale_plan",
+        "context_changed",
+        "dependency_unavailable",
+        "idempotency_conflict"
+      ],
+      "examples": {
+        "request": "examples/franco.get_lead_list.v1.request.json",
+        "result": "examples/franco.get_lead_list.v1.result.json"
+      },
+      "implementation_status": "implemented",
+      "implementation_tasks": [
+        "F-015",
+        "F-016",
+        "F-019"
+      ],
+      "input_schema": "franco.get_lead_list.v1.input.schema.json",
+      "name": "franco.get_lead_list.v1",
+      "preconditions": [
+        "Current native capability and list resource grant.",
+        "Current server-owned research authorization binding owner, tenant, caller and exact plan revision."
+      ],
+      "result_schema": "franco.get_lead_list.v1.result.schema.json",
+      "summary": "Stored scoped research artifacts and explicit coverage.",
+      "when_to_use": "Stored scoped research artifacts and explicit coverage."
+    },
+    {
+      "allowed_caller_classes": [
+        "owner",
+        "peer"
+      ],
+      "availability": "authorized",
+      "completion_means": "Selected identities linked to non-executable sales records; no campaign enrollment.",
+      "does_not_imply": [
+        "Send authority, enrollment, consent, warm relationships or a spendable balance."
+      ],
+      "effect": "local_write",
+      "errors": [
+        "scope_denied",
+        "invalid_request",
+        "stale_plan",
+        "context_changed",
+        "dependency_unavailable",
+        "idempotency_conflict"
+      ],
+      "examples": {
+        "request": "examples/franco.promote_leads.v1.request.json",
+        "result": "examples/franco.promote_leads.v1.result.json"
+      },
+      "implementation_status": "implemented",
+      "implementation_tasks": [
+        "F-015",
+        "F-016",
+        "F-019"
+      ],
+      "input_schema": "franco.promote_leads.v1.input.schema.json",
+      "name": "franco.promote_leads.v1",
+      "preconditions": [
+        "Current native capability and list resource grant.",
+        "Current server-owned research authorization binding owner, tenant, caller and exact plan revision."
+      ],
+      "result_schema": "franco.promote_leads.v1.result.schema.json",
+      "summary": "Selected identities linked to non-executable sales records; no campaign enrollment.",
+      "when_to_use": "Selected identities linked to non-executable sales records; no campaign enrollment."
+    }
+  ],
+  "domain_version": "franco.research.v1"
+}

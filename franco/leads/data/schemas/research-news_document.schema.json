@@ -1,0 +1,126 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "artifact_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Artifact Id",
+      "type": "string"
+    },
+    "claim": {
+      "maxLength": 2000,
+      "title": "Claim",
+      "type": "string"
+    },
+    "company_candidate_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Company Candidate Id",
+      "type": "string"
+    },
+    "company_domain": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Company Domain",
+      "type": "string"
+    },
+    "company_name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Company Name",
+      "type": "string"
+    },
+    "content": {
+      "maxLength": 4000,
+      "title": "Content",
+      "type": "string"
+    },
+    "content_hash": {
+      "pattern": "^sha256:[a-f0-9]{64}$",
+      "title": "Content Hash",
+      "type": "string"
+    },
+    "expires_at": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Expires At",
+      "type": "string"
+    },
+    "identity_evidence_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Identity Evidence Digest"
+    },
+    "observed_at": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Observed At",
+      "type": "string"
+    },
+    "provenance": {
+      "enum": [
+        "operator_confirmed",
+        "provider_observed",
+        "search_snippet"
+      ],
+      "title": "Provenance",
+      "type": "string"
+    },
+    "published_at": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Published At"
+    },
+    "revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "source_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Source Id",
+      "type": "string"
+    },
+    "url": {
+      "maxLength": 2000,
+      "title": "Url",
+      "type": "string"
+    }
+  },
+  "required": [
+    "artifact_id",
+    "revision",
+    "company_candidate_id",
+    "company_domain",
+    "company_name",
+    "url",
+    "published_at",
+    "observed_at",
+    "expires_at",
+    "source_id",
+    "provenance",
+    "identity_evidence_digest",
+    "content",
+    "claim",
+    "content_hash"
+  ],
+  "title": "NewsDocument",
+  "type": "object"
+}

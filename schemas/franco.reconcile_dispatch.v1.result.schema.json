@@ -1,0 +1,30 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "const": "observed",
+      "title": "Status",
+      "type": "string"
+    },
+    "action_id": {
+      "title": "Action Id",
+      "type": "string"
+    },
+    "state": {
+      "title": "State",
+      "type": "string"
+    },
+    "next_action": {
+      "title": "Next Action",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "action_id",
+    "state",
+    "next_action"
+  ],
+  "title": "Reconciled",
+  "type": "object"
+}
