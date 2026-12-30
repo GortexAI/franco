@@ -4,9 +4,9 @@
 #
 #    pip-compile --allow-unsafe --generate-hashes --output-file=requirements.txt --strip-extras requirements.in
 #
-aiosmtplib==5.1.3 \
-    --hash=sha256:ac2b418d3260ba62d9cfd0fe7359726e9dc009a4e8e8d9909fdfae332f522a7c \
-    --hash=sha256:f7d76ce3d4995a65a178c1f11e1bd1607706b921d00cb768e7a2c7f7ef5517a8
+aiosmtplib==6.0.0 \
+    --hash=sha256:0ccbc41b9628fec217b621a6d30650288bec05c53aedd1cd9f3d0d3afe27469c \
+    --hash=sha256:172b58ac414c46702ac29ec1a46ef7380b9b900013f5f7fb0a93ad94ba818877
     # via -r requirements.in
 aiosqlite==0.22.1 \
     --hash=sha256:043e0bd78d32888c0a9ca90fc788b38796843360c855a7262a532813133a0650 \
